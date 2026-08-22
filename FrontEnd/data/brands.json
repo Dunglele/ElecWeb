@@ -1,0 +1,8 @@
+[
+  { "id": "b1", "name": "Raspberry Pi", "slug": "raspberry-pi", "logo": "https://static.cytron.io/image/catalog/brand/raspberry-pi-logo.png" },
+  { "id": "b2", "name": "Arduino", "slug": "arduino", "logo": "https://static.cytron.io/image/catalog/brand/arduino-logo.png" },
+  { "id": "b3", "name": "Cytron Technologies", "slug": "cytron", "logo": "https://static.cytron.io/image/catalog/logo/cytron-marketplace-200x100.png" },
+  { "id": "b4", "name": "NVIDIA", "slug": "nvidia", "logo": "https://static.cytron.io/image/catalog/brand/nvidia-logo.png" },
+  { "id": "b5", "name": "Micro:bit", "slug": "microbit", "logo": "https://static.cytron.io/image/catalog/brand/microbit-logo.png" },
+  { "id": "b6", "name": "Seeed Studio", "slug": "seeed-studio", "logo": "https://static.cytron.io/image/catalog/brand/seeed-logo.png" }
+]

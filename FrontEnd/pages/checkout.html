@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thanh Toán Đơn Hàng - Cytron Việt Nam</title>
+  
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- FontAwesome 6 -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet">
+  
+  <!-- Custom Stylesheets -->
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/responsive.css">
+</head>
+<body>
+
+  <!-- Dynamic Global Header Component -->
+  <div id="global-header"></div>
+
+  <main class="py-4">
+    <div class="container">
+      
+      <!-- Breadcrumb -->
+      <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb fs-13">
+          <li class="breadcrumb-item"><a href="../index.html">Trang chủ</a></li>
+          <li class="breadcrumb-item"><a href="../pages/cart.html">Giỏ hàng</a></li>
+          <li class="breadcrumb-item active" aria-current="page">Thanh toán</li>
+        </ol>
+      </nav>
+
+      <h3 class="fw-bold mb-4">Thông Tin Thanh Toán & Giao Hàng</h3>
+
+      <div class="row g-4">
+        <!-- Customer Details Form Left -->
+        <div class="col-lg-7">
+          <div class="bg-white p-4 rounded shadow-sm border mb-4">
+            <h5 class="fw-bold border-bottom pb-2 mb-3 text-uppercase">1. THÔNG TIN NGUỜI NHẬN HÀNG</h5>
+            <form id="checkout-form" onsubmit="event.preventDefault(); submitOrder();">
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <label class="form-label fs-13 fw-bold">Họ và tên *</label>
+                  <input type="text" class="form-control form-control-sm" required placeholder="Nguyễn Văn A">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label fs-13 fw-bold">Số điện thoại *</label>
+                  <input type="tel" class="form-control form-control-sm" required placeholder="0901 234 567">
+                </div>
+                <div class="col-12">
+                  <label class="form-label fs-13 fw-bold">Địa chỉ email *</label>
+                  <input type="email" class="form-control form-control-sm" required placeholder="email@example.com">
+                </div>
+                <div class="col-12">
+                  <label class="form-label fs-13 fw-bold">Địa chỉ nhận hàng chi tiết *</label>
+                  <input type="text" class="form-control form-control-sm" required placeholder="Số nhà, tên đường, Phường/Xã, Quận/Huyện, Tỉnh/TP">
+                </div>
+                <div class="col-12">
+                  <label class="form-label fs-13 fw-bold">Ghi chú đơn hàng (Tùy chọn)</label>
+                  <textarea class="form-control form-control-sm" rows="2" placeholder="Ví dụ: Giao giờ hành chính, gọi trước khi giao..."></textarea>
+                </div>
+              </div>
+
+              <h5 class="fw-bold border-bottom pb-2 mt-4 mb-3 text-uppercase">2. PHƯƠNG THỨC THANH TOÁN</h5>
+              <div class="mb-3">
+                <div class="form-check p-3 border rounded mb-2">
+                  <input class="form-check-input" type="radio" name="paymentMethod" id="pay-cod" checked>
+                  <label class="form-check-label fw-bold fs-13" for="pay-cod">
+                    <i class="fa-solid fa-money-bill-wave text-success me-2"></i> Thanh toán khi nhận hàng (COD)
+                  </label>
+                </div>
+                <div class="form-check p-3 border rounded mb-2">
+                  <input class="form-check-input" type="radio" name="paymentMethod" id="pay-qr">
+                  <label class="form-check-label fw-bold fs-13" for="pay-qr">
+                    <i class="fa-solid fa-qrcode text-primary me-2"></i> Chuyển khoản ngân hàng VietQR (Quét mã tự động)
+                  </label>
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-cytron-primary w-100 py-3 fw-bold text-uppercase fs-15">
+                <i class="fa-solid fa-check-circle me-1"></i> XÁC NHẬN ĐẶT HÀNG
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Summary Panel Right -->
+        <div class="col-lg-5">
+          <div class="bg-white p-4 rounded shadow-sm border">
+            <h5 class="fw-bold border-bottom pb-2 mb-3 text-uppercase">TÓM TẮT ĐƠN HÀNG</h5>
+            <div id="checkout-items-list" class="mb-3" style="max-height: 250px; overflow-y: auto;">
+              <!-- Items list -->
+            </div>
+            
+            <div class="border-top pt-3">
+              <div class="d-flex justify-content-between mb-2 fs-14">
+                <span class="text-muted">Tạm tính:</span>
+                <strong id="checkout-subtotal">0đ</strong>
+              </div>
+              <div class="d-flex justify-content-between mb-2 fs-14">
+                <span class="text-muted">Phí vận chuyển:</span>
+                <span id="checkout-shipping" class="fw-bold text-success">Miễn phí</span>
+              </div>
+              <div class="d-flex justify-content-between mb-2 fs-14">
+                <span class="text-muted">Thuế VAT (8%):</span>
+                <strong id="checkout-vat">0đ</strong>
+              </div>
+              <div class="d-flex justify-content-between border-top pt-2 mt-2">
+                <span class="fw-bold fs-16">TỔNG CỘNG:</span>
+                <span class="h4 fw-bold text-primary-cytron mb-0" id="checkout-total">0đ</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Dynamic Global Footer Component -->
+  <div id="global-footer"></div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../js/main.js"></script>
+  <script src="../js/cart.js"></script>
+  <script src="../js/navbar.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const cart = getCart();
+      const totals = calculateCartTotals();
+
+      if (cart.length === 0) {
+        window.location.href = '../pages/cart.html';
+        return;
+      }
+
+      document.getElementById('checkout-items-list').innerHTML = cart.map(item => `
+        <div class="d-flex align-items-center gap-3 mb-2 pb-2 border-bottom">
+          <img src="${item.image}" alt="${item.name}" style="width: 40px; height: 40px; object-fit: contain;">
+          <div class="flex-grow-1">
+            <div class="fw-bold fs-12 text-truncate" style="max-width: 200px;">${item.name}</div>
+            <small class="text-muted">${formatCurrency(item.price)} × ${item.quantity}</small>
+          </div>
+          <div class="fw-bold fs-13 text-primary-cytron">${formatCurrency(item.price * item.quantity)}</div>
+        </div>
+      `).join('');
+
+      document.getElementById('checkout-subtotal').textContent = formatCurrency(totals.subtotal);
+      document.getElementById('checkout-shipping').textContent = totals.shippingFee === 0 ? 'Miễn phí' : formatCurrency(totals.shippingFee);
+      document.getElementById('checkout-vat').textContent = formatCurrency(totals.vatTax);
+      document.getElementById('checkout-total').textContent = formatCurrency(totals.total);
+    });
+
+    function submitOrder() {
+      clearCart();
+      alert('ĐẶT HÀNG THÀNH CÔNG!\nCảm ơn bạn đã mua hàng tại Cytron Việt Nam. Mã đơn hàng của bạn là #CYT' + Math.floor(100000 + Math.random() * 900000));
+      window.location.href = '../index.html';
+    }
+  </script>
+</body>
+</html>

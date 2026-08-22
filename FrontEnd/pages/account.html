@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tài Khoản Của Tôi - Cytron Việt Nam</title>
+  
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- FontAwesome 6 -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet">
+  
+  <!-- Custom Stylesheets -->
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/responsive.css">
+</head>
+<body>
+
+  <!-- Dynamic Global Header Component -->
+  <div id="global-header"></div>
+
+  <main class="py-4">
+    <div class="container">
+      
+      <!-- Breadcrumb -->
+      <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb fs-13">
+          <li class="breadcrumb-item"><a href="../index.html">Trang chủ</a></li>
+          <li class="breadcrumb-item active" aria-current="page">Tài khoản cá nhân</li>
+        </ol>
+      </nav>
+
+      <div class="row g-4">
+        <!-- Sidebar Navigation Left -->
+        <div class="col-lg-3">
+          <div class="bg-white p-3 rounded shadow-sm border mb-4">
+            <div class="d-flex align-items-center gap-3 mb-3 pb-3 border-bottom">
+              <div class="bg-primary-cytron text-white rounded-circle d-flex align-items-center justify-content-center fw-bold" style="width: 48px; height: 48px; font-size: 20px;">
+                NV
+              </div>
+              <div>
+                <h6 class="fw-bold mb-0">Nguyễn Văn A</h6>
+                <small class="text-muted">Khách hàng thân thiết</small>
+              </div>
+            </div>
+            
+            <div class="nav flex-column nav-pills me-3" id="v-pills-tab" role="tablist">
+              <button class="nav-link active text-start py-2 fs-13" data-bs-toggle="pill" data-bs-target="#tab-orders"><i class="fa-solid fa-box me-2"></i> Đơn hàng của tôi</button>
+              <button class="nav-link text-start py-2 fs-13" data-bs-toggle="pill" data-bs-target="#tab-profile"><i class="fa-solid fa-user-pen me-2"></i> Thông tin tài khoản</button>
+              <button class="nav-link text-start py-2 fs-13" data-bs-toggle="pill" data-bs-target="#tab-address"><i class="fa-solid fa-map-location-dot me-2"></i> Sổ địa chỉ nhận hàng</button>
+              <a href="../index.html" class="nav-link text-start py-2 fs-13 text-danger"><i class="fa-solid fa-right-from-bracket me-2"></i> Đăng xuất</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Content Area Right -->
+        <div class="col-lg-9">
+          <div class="tab-content" id="v-pills-tabContent">
+            
+            <!-- Orders Tab -->
+            <div class="tab-pane fade show active" id="tab-orders">
+              <div class="bg-white p-4 rounded shadow-sm border">
+                <h5 class="fw-bold border-bottom pb-2 mb-3 text-uppercase">LỊCH SỬ ĐƠN HÀNG</h5>
+                <div class="table-responsive">
+                  <table class="table align-middle fs-13 mb-0">
+                    <thead class="table-light">
+                      <tr>
+                        <th>Mã đơn hàng</th>
+                        <th>Ngày đặt</th>
+                        <th>Sản phẩm</th>
+                        <th>Tổng tiền</th>
+                        <th>Trạng thái</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><strong class="text-primary-cytron">#CYT849201</strong></td>
+                        <td>20/08/2026</td>
+                        <td>Raspberry Pi 5 8GB RAM × 1</td>
+                        <td class="fw-bold">2.460.000đ</td>
+                        <td><span class="badge bg-success">Đã giao hàng</span></td>
+                      </tr>
+                      <tr>
+                        <td><strong class="text-primary-cytron">#CYT730192</strong></td>
+                        <td>12/07/2026</td>
+                        <td>MAKER Pi RP2040 × 2, Sensor HC-SR04 × 3</td>
+                        <td class="fw-bold">750.000đ</td>
+                        <td><span class="badge bg-success">Đã giao hàng</span></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Profile Tab -->
+            <div class="tab-pane fade" id="tab-profile">
+              <div class="bg-white p-4 rounded shadow-sm border">
+                <h5 class="fw-bold border-bottom pb-2 mb-3 text-uppercase">CẬP NHẬT THÔNG TIN TÀI KHOẢN</h5>
+                <form onsubmit="event.preventDefault(); showToast('Đã lưu thông tin tài khoản!');">
+                  <div class="row g-3">
+                    <div class="col-md-6">
+                      <label class="form-label fs-13 fw-bold">Họ và tên</label>
+                      <input type="text" class="form-control" value="Nguyễn Văn A">
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label fs-13 fw-bold">Số điện thoại</label>
+                      <input type="tel" class="form-control" value="0901234567">
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label fs-13 fw-bold">Email</label>
+                      <input type="email" class="form-control" value="nguyenvana@gmail.com" readonly>
+                    </div>
+                  </div>
+                  <button type="submit" class="btn btn-cytron-primary mt-3">Lưu thay đổi</button>
+                </form>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Dynamic Global Footer Component -->
+  <div id="global-footer"></div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../js/main.js"></script>
+  <script src="../js/cart.js"></script>
+  <script src="../js/navbar.js"></script>
+</body>
+</html>

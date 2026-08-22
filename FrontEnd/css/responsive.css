@@ -1,0 +1,71 @@
+/* Cytron Tech - Responsive Stylesheet */
+
+@media (max-width: 991.98px) {
+  .top-bar {
+    display: none;
+  }
+  
+  .brand-logo {
+    max-height: 38px;
+  }
+
+  .main-header {
+    padding: 10px 0;
+  }
+
+  .search-box-wrap {
+    margin-top: 10px;
+  }
+
+  .main-nav-bar {
+    display: none; /* Replaced by Mobile Drawer Nav */
+  }
+
+  .main-product-img {
+    height: 280px;
+  }
+
+  .mini-cart-dropdown {
+    width: 300px;
+    right: -10px;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .product-img-wrap {
+    padding-top: 100%;
+  }
+
+  .current-price {
+    font-size: 14px;
+  }
+
+  .product-title {
+    font-size: 12px;
+    min-height: 32px;
+  }
+
+  .main-product-img {
+    height: 220px;
+  }
+}
+
+/* Offcanvas Mobile Navigation Styling */
+.mobile-offcanvas-nav {
+  background-color: #ffffff;
+}
+
+.mobile-nav-link {
+  font-weight: 600;
+  color: #333;
+  padding: 12px 16px;
+  border-bottom: 1px solid #f0f0f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.mobile-nav-link:hover {
+  background-color: #fff0eb;
+  color: var(--cytron-primary);
+}

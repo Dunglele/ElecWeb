@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Giỏ Hàng - Cytron Việt Nam</title>
+  <meta name="description" content="Xem và kiểm tra thông tin các sản phẩm trong giỏ hàng của bạn tại Cytron Việt Nam.">
+  
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- FontAwesome 6 -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet">
+  
+  <!-- Custom Stylesheets -->
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/responsive.css">
+</head>
+<body>
+
+  <!-- Dynamic Global Header Component -->
+  <div id="global-header"></div>
+
+  <main class="py-4">
+    <div class="container">
+      
+      <!-- Breadcrumb -->
+      <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb fs-13">
+          <li class="breadcrumb-item"><a href="../index.html">Trang chủ</a></li>
+          <li class="breadcrumb-item active" aria-current="page">Giỏ hàng & Thanh toán</li>
+        </ol>
+      </nav>
+
+      <h3 class="fw-bold mb-4">Giỏ Hàng Của Bạn</h3>
+
+      <div class="row g-4" id="cart-page-content">
+        <!-- Main Cart Items Table Left -->
+        <div class="col-lg-8">
+          <div class="bg-white p-3 rounded shadow-sm border mb-3">
+            <div class="table-responsive">
+              <table class="table align-middle fs-13 mb-0">
+                <thead class="table-light text-uppercase">
+                  <tr>
+                    <th>Sản phẩm</th>
+                    <th>Đơn giá</th>
+                    <th class="text-center" style="width: 120px;">Số lượng</th>
+                    <th class="text-end">Thành tiền</th>
+                    <th class="text-center" style="width: 50px;"></th>
+                  </tr>
+                </thead>
+                <tbody id="cart-table-body">
+                  <!-- Rendered dynamically by JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-between">
+            <a href="../pages/products.html" class="btn btn-cytron-outline"><i class="fa-solid fa-arrow-left me-1"></i> Tiếp tục mua hàng</a>
+            <button class="btn btn-outline-danger btn-sm" onclick="clearCart()"><i class="fa-solid fa-trash me-1"></i> Xóa toàn bộ giỏ hàng</button>
+          </div>
+        </div>
+
+        <!-- Summary Panel Right -->
+        <div class="col-lg-4">
+          <div class="bg-white p-4 rounded shadow-sm border">
+            <h5 class="fw-bold border-bottom pb-2 mb-3 text-uppercase">TỔNG QUAN ĐƠN HÀNG</h5>
+            
+            <div class="d-flex justify-content-between mb-2 fs-14">
+              <span class="text-muted">Tạm tính:</span>
+              <strong id="cart-summary-subtotal">0đ</strong>
+            </div>
+            
+            <div class="d-flex justify-content-between mb-2 fs-14">
+              <span class="text-muted">Phí vận chuyển:</span>
+              <span id="cart-summary-shipping" class="fw-bold text-success">Miễn phí</span>
+            </div>
+
+            <div class="d-flex justify-content-between mb-3 fs-14">
+              <span class="text-muted">Thuế VAT (8%):</span>
+              <strong id="cart-summary-vat">0đ</strong>
+            </div>
+
+            <!-- Promo voucher -->
+            <div class="mb-3 border-top pt-3">
+              <label class="form-label fs-13 text-secondary fw-bold">MÃ GIẢM GIÁ / COUPON</label>
+              <div class="input-group">
+                <input type="text" id="coupon-input" class="form-control form-control-sm" placeholder="Nhập mã (CYTRON50K)">
+                <button class="btn btn-cytron-primary btn-sm" type="button" onclick="applyCouponCode()">Áp dụng</button>
+              </div>
+              <small id="coupon-msg" class="d-block mt-1 fs-12"></small>
+            </div>
+
+            <div class="border-top pt-3 mb-4 d-flex justify-content-between align-items-baseline">
+              <span class="fw-bold fs-15">TỔNG CỘNG:</span>
+              <span class="h3 fw-bold text-primary-cytron mb-0" id="cart-summary-total">0đ</span>
+            </div>
+
+            <a href="../pages/checkout.html" class="btn btn-cytron-primary w-100 py-2 fw-bold text-uppercase" id="btn-proceed-checkout">
+              <i class="fa-solid fa-lock me-1"></i> Tiến hành thanh toán
+            </a>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Dynamic Global Footer Component -->
+  <div id="global-footer"></div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../js/main.js"></script>
+  <script src="../js/cart.js"></script>
+  <script src="../js/navbar.js"></script>
+  <script>
+    let appliedDiscount = 0;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderCartPage();
+    });
+
+    function renderCartPage() {
+      const tbody = document.getElementById('cart-table-body');
+      if (!tbody) return;
+
+      const cart = getCart();
+      const totals = calculateCartTotals();
+
+      if (cart.length === 0) {
+        document.getElementById('cart-page-content').innerHTML = `
+          <div class="col-12 text-center py-5 bg-white rounded border">
+            <i class="fa-solid fa-cart-flatbed fs-1 text-muted mb-3"></i>
+            <h4 class="fw-bold">Giỏ hàng của bạn đang trống!</h4>
+            <p class="text-muted">Hãy chọn thêm các sản phẩm linh kiện điện tử tuyệt vời từ Cytron.</p>
+            <a href="../pages/products.html" class="btn btn-cytron-primary mt-2">Khám phá sản phẩm ngay</a>
+          </div>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = cart.map(item => `
+        <tr>
+          <td>
+            <div class="d-flex align-items-center gap-3">
+              <img src="${item.image}" alt="${item.name}" style="width: 50px; height: 50px; object-fit: contain;">
+              <div>
+                <a href="../pages/product-detail.html?id=${item.id}" class="fw-bold text-dark text-decoration-none">${item.name}</a>
+                ${item.variant ? `<small class="text-muted d-block">${item.variant}</small>` : ''}
+              </div>
+            </div>
+          </td>
+          <td class="fw-bold text-secondary">${formatCurrency(item.price)}</td>
+          <td class="text-center">
+            <div class="input-group input-group-sm mx-auto" style="width: 100px;">
+              <button class="btn btn-outline-secondary" onclick="updateCartQuantity('${item.id}', '${item.variant}', ${item.quantity - 1})">-</button>
+              <input type="text" class="form-control text-center px-1" value="${item.quantity}" readonly>
+              <button class="btn btn-outline-secondary" onclick="updateCartQuantity('${item.id}', '${item.variant}', ${item.quantity + 1})">+</button>
+            </div>
+          </td>
+          <td class="text-end fw-bold text-primary-cytron">${formatCurrency(item.price * item.quantity)}</td>
+          <td class="text-center">
+            <button class="btn btn-sm text-danger" onclick="removeFromCart('${item.id}', '${item.variant}')"><i class="fa-solid fa-trash-can"></i></button>
+          </td>
+        </tr>
+      `).join('');
+
+      document.getElementById('cart-summary-subtotal').textContent = formatCurrency(totals.subtotal);
+      document.getElementById('cart-summary-shipping').textContent = totals.shippingFee === 0 ? 'Miễn phí' : formatCurrency(totals.shippingFee);
+      document.getElementById('cart-summary-vat').textContent = formatCurrency(totals.vatTax);
+      
+      const finalTotal = Math.max(0, totals.total - appliedDiscount);
+      document.getElementById('cart-summary-total').textContent = formatCurrency(finalTotal);
+    }
+
+    function applyCouponCode() {
+      const code = document.getElementById('coupon-input').value.trim().toUpperCase();
+      const msg = document.getElementById('coupon-msg');
+      if (code === 'CYTRON50K') {
+        appliedDiscount = 50000;
+        msg.className = 'd-block mt-1 fs-12 text-success fw-bold';
+        msg.textContent = 'Đã áp dụng mã CYTRON50K (Giảm 50.000đ)!';
+        renderCartPage();
+      } else if (code === 'CYTRONSTEM') {
+        const totals = calculateCartTotals();
+        appliedDiscount = Math.round(totals.subtotal * 0.1);
+        msg.className = 'd-block mt-1 fs-12 text-success fw-bold';
+        msg.textContent = 'Đã áp dụng mã CYTRONSTEM (Giảm 10%)!';
+        renderCartPage();
+      } else {
+        msg.className = 'd-block mt-1 fs-12 text-danger';
+        msg.textContent = 'Mã giảm giá không hợp lệ hoặc đã hết hạn.';
+      }
+    }
+  </script>
+</body>
+</html>

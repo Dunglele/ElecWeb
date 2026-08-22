@@ -1,0 +1,66 @@
+[
+  {
+    "id": "c1",
+    "slug": "raspberry-pi",
+    "name": "Raspberry Pi",
+    "icon": "fa-brands fa-raspberry-pi",
+    "subcategories": [
+      { "id": "c1-1", "slug": "main-board-raspberry-pi", "name": "Main Board Raspberry Pi", "count": 12 },
+      { "id": "c1-2", "slug": "vo-hop-raspberry-pi", "name": "Vỏ hộp & Tản nhiệt", "count": 18 },
+      { "id": "c1-3", "slug": "nguon-raspberry-pi", "name": "Nguồn & Cáp nguồn", "count": 8 },
+      { "id": "c1-4", "slug": "phu-kien-raspberry-pi", "name": "Phụ kiện & Camera", "count": 25 },
+      { "id": "c1-5", "slug": "man-hinh-raspberry-pi", "name": "Màn hình cảm ứng", "count": 10 }
+    ]
+  },
+  {
+    "id": "c2",
+    "slug": "arduino",
+    "name": "Arduino",
+    "icon": "fa-solid fa-microchip",
+    "subcategories": [
+      { "id": "c2-1", "slug": "bo-mạch-arduino", "name": "Bo mạch chính Arduino", "count": 15 },
+      { "id": "c2-2", "slug": "shield-arduino", "name": "Shield mở rộng", "count": 14 },
+      { "id": "c2-3", "slug": "kit-hoc-tap-arduino", "name": "Kit học tập STEM", "count": 9 }
+    ]
+  },
+  {
+    "id": "c3",
+    "slug": "nvidia-jetson",
+    "name": "NVIDIA Jetson & AI",
+    "icon": "fa-solid fa-brain",
+    "subcategories": [
+      { "id": "c3-1", "slug": "jetson-orin-nano", "name": "Jetson Orin Nano / NX", "count": 5 },
+      { "id": "c3-2", "slug": "ai-camera-modules", "name": "Camera AI & Phụ kiện", "count": 11 }
+    ]
+  },
+  {
+    "id": "c4",
+    "slug": "iot-wireless",
+    "name": "IoT & Không dây",
+    "icon": "fa-solid fa-wifi",
+    "subcategories": [
+      { "id": "c4-1", "slug": "esp32-esp8266", "name": "ESP32 / ESP8266", "count": 20 },
+      { "id": "c4-2", "slug": "lora-zigbee", "name": "LoRa & Zigbee", "count": 7 }
+    ]
+  },
+  {
+    "id": "c5",
+    "slug": "microbit-stem",
+    "name": "Micro:bit & Robot STEM",
+    "icon": "fa-solid fa-robot",
+    "subcategories": [
+      { "id": "c5-1", "slug": "microbit-v2", "name": "Bo mạch micro:bit v2", "count": 6 },
+      { "id": "c5-2", "slug": "robot-maker-pi", "name": "Cytron Maker Series", "count": 16 }
+    ]
+  },
+  {
+    "id": "c6",
+    "slug": "linh-kien-dong-co",
+    "name": "Động cơ & Cảm biến",
+    "icon": "fa-solid fa-gear",
+    "subcategories": [
+      { "id": "c6-1", "slug": "mach-dieu-khien-dong-co", "name": "Mạch điều khiển động cơ", "count": 22 },
+      { "id": "c6-2", "slug": "cam-bien-cac-loai", "name": "Cảm biến điện tử", "count": 35 }
+    ]
+  }
+]

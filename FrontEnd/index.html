@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cytron Việt Nam – Nhà Phân Phối Raspberry Pi, Arduino, Jetson & Linh Kiện Chính Hãng</title>
+  <meta name="description"
+    content="Cytron Tech Vietnam - Nhà phân phối ủy quyền chính thức Raspberry Pi, Arduino, NVIDIA Jetson, Micro:bit và linh kiện điện tử STEM uy tín hàng đầu tại Việt Nam.">
+
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- FontAwesome 6 -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet">
+
+  <!-- Custom Stylesheets -->
+  <link rel="stylesheet" href="./css/style.css">
+  <link rel="stylesheet" href="./css/components.css">
+  <link rel="stylesheet" href="./css/responsive.css">
+</head>
+
+<body>
+
+  <!-- Dynamic Global Header Component -->
+  <div id="global-header"></div>
+
+  <main class="py-4">
+    <div class="container">
+
+      <!-- HERO CAROUSEL & BANNERS -->
+      <div class="row g-3 mb-4">
+        <div class="col-lg-8">
+          <div id="heroCarousel" class="carousel slide rounded overflow-hidden shadow-sm" data-bs-ride="carousel">
+            <div class="carousel-indicators">
+              <button type="button" data-bs-target="#heroCarousel" data-bs-slide-to="0" class="active"></button>
+              <button type="button" data-bs-target="#heroCarousel" data-bs-slide-to="1"></button>
+              <button type="button" data-bs-target="#heroCarousel" data-bs-slide-to="2"></button>
+            </div>
+            <div class="carousel-inner" style="height: 340px;">
+              <div class="carousel-item active h-100 bg-dark position-relative">
+                <img src="https://assets.raspberrypi.com/static/d8c8df845f270ad324962846437aa55c/69a47/hero.webp"
+                  class="d-block w-100 h-100" style="object-fit: cover; opacity: 0.85;" alt="Raspberry Pi 5">
+                <div class="carousel-caption d-none d-md-block text-start p-4 bg-dark bg-opacity-75 rounded"
+                  style="left: 5%; bottom: 10%; max-width: 450px;">
+                  <span class="badge bg-danger text-uppercase mb-2">HOT RELEASE</span>
+                  <h2 class="fw-bold text-white">RASPBERRY PI 5 - 8GB RAM</h2>
+                  <p class="fs-14">Hiệu năng gấp 3 lần. Tích hợp nút nguồn vật lý & khe PCIe mở rộng SSD M.2 tốc độ cao.
+                  </p>
+                  <a href="./pages/product-detail.html?id=p-rpi5-8gb" class="btn btn-cytron-primary">Khám Phá Ngay <i
+                      class="fa-solid fa-arrow-right ms-1"></i></a>
+                </div>
+              </div>
+              <div class="carousel-item h-100 bg-secondary position-relative">
+                <img src="https://assets.raspberrypi.com/static/3183a53e3f81fb7005c3a68458737660/dbfb6/cm5-banner.webp"
+                  class="d-block w-100 h-100" style="object-fit: cover; opacity: 0.85;" alt="MAKER Pi RP2040">
+                <div class="carousel-caption d-none d-md-block text-start p-4 bg-dark bg-opacity-75 rounded"
+                  style="left: 5%; bottom: 10%; max-width: 450px;">
+                  <span class="badge bg-warning text-dark text-uppercase mb-2">CYTRON ORIGINAL</span>
+                  <h2 class="fw-bold text-white">MAKER Pi RP2040</h2>
+                  <p class="fs-14">Bo mạch học lập trình robot STEM hàng đầu với driver động cơ DC 2 kênh tích hợp sẵn.
+                  </p>
+                  <a href="./pages/product-detail.html?id=p-maker-pi-rp2040" class="btn btn-cytron-primary">Xem Chi Tiết
+                    <i class="fa-solid fa-arrow-right ms-1"></i></a>
+                </div>
+              </div>
+              <div class="carousel-item h-100 bg-dark position-relative">
+                <img src="https://assets.raspberrypi.com/static/9939cb46c00acdf882e22711de825d22/323e8/rp2350.webp"
+                  class="d-block w-100 h-100" style="object-fit: cover; opacity: 0.85;" alt="NVIDIA Jetson Orin Nano">
+                <div class="carousel-caption d-none d-md-block text-start p-4 bg-dark bg-opacity-75 rounded"
+                  style="left: 5%; bottom: 10%; max-width: 450px;">
+                  <span class="badge bg-success text-uppercase mb-2">AI EDGE COMPUTING</span>
+                  <h2 class="fw-bold text-white">NVIDIA JETSON ORIN NANO</h2>
+                  <p class="fs-14">Hiệu năng suy luận AI đỉnh cao 40 TOPS cho Robot thông minh và Thị giác máy tính.</p>
+                  <a href="./pages/product-detail.html?id=p-jetson-orin-nano" class="btn btn-cytron-primary">Đặt Mua
+                    Ngay <i class="fa-solid fa-arrow-right ms-1"></i></a>
+                </div>
+              </div>
+            </div>
+            <button class="carousel-control-prev" type="button" data-bs-target="#heroCarousel" data-bs-slide="prev">
+              <span class="carousel-control-prev-icon"></span>
+            </button>
+            <button class="carousel-control-next" type="button" data-bs-target="#heroCarousel" data-bs-slide="next">
+              <span class="carousel-control-next-icon"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="col-lg-4 d-flex flex-column gap-3">
+          <div class="p-3 bg-white rounded shadow-sm border d-flex align-items-center gap-3">
+            <div class="bg-light p-3 rounded text-danger fs-3"><i class="fa-brands fa-raspberry-pi"></i></div>
+            <div>
+              <strong class="d-block text-dark">Raspberry Pi Chính Hãng</strong>
+              <small class="text-muted">Nhập khẩu trực tiếp từ UK với bảo hành 12 tháng</small>
+            </div>
+          </div>
+          <div class="p-3 bg-white rounded shadow-sm border d-flex align-items-center gap-3">
+            <div class="bg-light p-3 rounded text-primary-cytron fs-3"><i class="fa-solid fa-truck-fast"></i></div>
+            <div>
+              <strong class="d-block text-dark">Giao Hàng Siêu Tốc 2H</strong>
+              <small class="text-muted">Miễn phí vận chuyển cho đơn hàng từ 1.000.000đ</small>
+            </div>
+          </div>
+          <div class="p-3 bg-white rounded shadow-sm border d-flex align-items-center gap-3">
+            <div class="bg-light p-3 rounded text-success fs-3"><i class="fa-solid fa-headset"></i></div>
+            <div>
+              <strong class="d-block text-dark">Hỗ Trợ Kỹ Thuật Tận Tâm</strong>
+              <small class="text-muted">Đội ngũ kỹ sư hỗ trợ code & schematic miễn phí</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- COUPONS SECTION -->
+      <div class="mb-5">
+        <h5 class="fw-bold border-start border-4 border-danger ps-2 mb-3 text-uppercase">ƯU ĐÃI DÀNH CHO BẠN</h5>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <div class="coupon-card">
+              <div>
+                <small class="text-muted d-block">Giảm 50K đơn từ 500K</small>
+                <span class="coupon-code">CYTRON50K</span>
+              </div>
+              <button class="btn btn-sm btn-cytron-outline"
+                onclick="navigator.clipboard.writeText('CYTRON50K'); showToast('Đã chép mã CYTRON50K!');">Sao
+                chép</button>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="coupon-card">
+              <div>
+                <small class="text-muted d-block">Freeship đơn từ 1 Trống</small>
+                <span class="coupon-code">FREESHIP</span>
+              </div>
+              <button class="btn btn-sm btn-cytron-outline"
+                onclick="navigator.clipboard.writeText('FREESHIP'); showToast('Đã chép mã FREESHIP!');">Sao
+                chép</button>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="coupon-card">
+              <div>
+                <small class="text-muted d-block">Giảm 10% Dự án STEM</small>
+                <span class="coupon-code">CYTRONSTEM</span>
+              </div>
+              <button class="btn btn-sm btn-cytron-outline"
+                onclick="navigator.clipboard.writeText('CYTRONSTEM'); showToast('Đã chép mã CYTRONSTEM!');">Sao
+                chép</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FEATURED PRODUCTS -->
+      <div class="mb-5">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h4 class="fw-bold border-start border-4 border-danger ps-2 mb-0 text-uppercase">SẢN PHẨM NỔI BẬT</h4>
+          <a href="./pages/products.html" class="btn btn-cytron-outline btn-sm">Xem tất cả <i
+              class="fa-solid fa-angle-right ms-1"></i></a>
+        </div>
+        <div class="row g-3" id="home-featured-products">
+          <!-- Dynamically Injected by JS -->
+        </div>
+      </div>
+
+      <!-- BRAND PARTNERS -->
+      <div class="bg-white p-4 rounded shadow-sm border mb-5">
+        <h5 class="fw-bold text-center text-muted mb-4 text-uppercase">THƯƠNG HIỆU HỢP TÁC CHÍNH HÃNG</h5>
+        <div class="row row-cols-2 row-cols-md-3 row-cols-lg-6 g-4 text-center align-items-center">
+          <div class="col"><img
+              src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTNu9i2LM9NXEp3h-CMdByNmOh_Fj_1yBTvaxJ-iHIYkg&s=10"
+              alt="Raspberry Pi" style="max-height: 45px;" class="img-fluid"></div>
+          <div class="col"><img
+              src="https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/Arduino_Logo.svg/1280px-Arduino_Logo.svg.png?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=thumbnail"
+              alt="Arduino" style="max-height: 45px;" class="img-fluid"></div>
+          <div class="col"><img src="https://static.cytron.io/image/catalog/logo/cytron-marketplace-200x100.png"
+              alt="Cytron" style="max-height: 40px;" class="img-fluid"></div>
+          <div class="col"><img
+              src="https://upload.wikimedia.org/wikipedia/sco/thumb/2/21/Nvidia_logo.svg/3840px-Nvidia_logo.svg.png?utm_source=sco.wikipedia.org&utm_campaign=index&utm_content=thumbnail"
+              alt="NVIDIA" style="max-height: 45px;" class="img-fluid"></div>
+          <div class="col"><img
+              src="https://upload.wikimedia.org/wikipedia/commons/4/45/Microbit-logo-stacked.png?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=original"
+              alt="Micro:bit" style="max-height: 45px;" class="img-fluid"></div>
+          <div class="col"><img
+              src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQKnlT7Vfi7nSFE0E9xnmTmJnzd4bCZCp3Q9dYLMBL31ApA8_FNxCkTi_0&s=10"
+              alt="Seeed Studio" style="max-height: 45px;" class="img-fluid"></div>
+        </div>
+      </div>
+
+      <!-- LATEST STEM TUTORIALS / BLOG -->
+      <div class="mb-4">
+        <h4 class="fw-bold border-start border-4 border-danger ps-2 mb-3 text-uppercase">HƯỚNG DẪN & DỰ ÁN KỸ THUẬT</h4>
+        <div class="row g-4">
+          <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-0">
+              <img src="https://www.raspberrypi.com/app/uploads/2026/08/annual-report-1-Large.jpeg" class="card-img-top"
+                style="height: 180px; object-fit: cover;" alt="Tutorial 1">
+              <div class="card-body">
+                <small class="text-primary-cytron fw-bold">RASPBERRY PI</small>
+                <h6 class="fw-bold card-title mt-1"><a href="./pages/blog-detail.html" class="text-dark">Hướng dẫn cài
+                    đặt Raspberry Pi OS 64-bit và kích hoạt quạt PWM trên Pi 5</a></h6>
+                <p class="card-text fs-13 text-muted">Chi tiết các bước cài hệ điều hành, cấu hình wifi không dây và tối
+                  ưu nhiệt độ CPU...</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-0">
+              <img
+                src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRSMW-jt_d5fZcWfao5xF6_VKhPk7Tf2BiTIACjsdKtuILuvSM8tnmZJ3s&s=10"
+                class="card-img-top" style="height: 180px; object-fit: cover;" alt="Tutorial 2">
+              <div class="card-body">
+                <small class="text-primary-cytron fw-bold">ROBOTICS STEM</small>
+                <h6 class="fw-bold card-title mt-1"><a href="./pages/blog-detail.html" class="text-dark">Lập trình Xe
+                    Robot dò đường 2 kênh với MAKER Pi RP2040 và MicroPython</a></h6>
+                <p class="card-text fs-13 text-muted">Hướng dẫn từng dòng lệnh MicroPython kết nối cảm biến hồng ngoại
+                  và điều khiển motor...</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-0">
+              <img
+                src="https://maytinhdaiviet.com/wp-content/uploads/2024/12/NVIDIA-Ra-Mat-Jetson-Orin-Nano-Developer-Kit-2.webp"
+                class="card-img-top" style="height: 180px; object-fit: cover;" alt="Tutorial 3">
+              <div class="card-body">
+                <small class="text-primary-cytron fw-bold">AI EDGE</small>
+                <h6 class="fw-bold card-title mt-1"><a href="./pages/blog-detail.html" class="text-dark">Chạy mô hình
+                    YOLOv8 nhận diện vật thể thời gian thực trên Jetson Orin Nano</a></h6>
+                <p class="card-text fs-13 text-muted">Tối ưu hóa GPU Tensor Cores giúp tăng FPS xử lý video camera AI
+                  chất lượng cao...</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Dynamic Global Footer Component -->
+  <div id="global-footer"></div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="./js/main.js"></script>
+  <script src="./js/cart.js"></script>
+  <script src="./js/navbar.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      fetch('./data/products.json')
+        .then(r => r.json())
+        .then(products => {
+          const featured = products.filter(p => p.featured).slice(0, 8);
+          const grid = document.getElementById('home-featured-products');
+          if (grid) {
+            grid.innerHTML = featured.map(p => `
+              <div class="col-6 col-md-4 col-lg-3">
+                <div class="product-card">
+                  <div class="product-card-badge">
+                    ${p.discount > 0 ? `<span class="badge-discount">-${p.discount}%</span>` : ''}
+                    ${p.hot ? `<span class="badge-hot">HOT</span>` : ''}
+                  </div>
+                  <a href="./pages/product-detail.html?id=${p.id}" class="product-img-wrap">
+                    <img src="${p.images[0]}" alt="${p.name}">
+                  </a>
+                  <div class="product-card-body">
+                    <div class="product-brand">${p.brand}</div>
+                    <h3 class="product-title">
+                      <a href="./pages/product-detail.html?id=${p.id}">${p.name}</a>
+                    </h3>
+                    <div class="product-rating">
+                      ${'<i class="fa-solid fa-star"></i>'.repeat(Math.floor(p.rating))}
+                      <span>(${p.reviews_count})</span>
+                    </div>
+                    <div class="product-price-wrap">
+                      <span class="current-price">${formatCurrency(p.price)}</span>
+                      ${p.old_price ? `<span class="old-price">${formatCurrency(p.old_price)}</span>` : ''}
+                    </div>
+                    <button class="btn btn-cytron-primary btn-add-cart-quick" onclick='quickAddToCart("${p.id}")'>
+                      <i class="fa-solid fa-cart-shopping me-1"></i> Thêm vào giỏ
+                    </button>
+                  </div>
+                </div>
+              </div>
+            `).join('');
+          }
+        });
+    });
+  </script>
+</body>
+
+</html>
