@@ -215,3 +215,21 @@ function renderFooter() {
     </footer>
   `;
 }
+
+// Back to Top Button
+document.addEventListener('DOMContentLoaded', () => {
+  const btnBackToTop = document.getElementById('btnBackToTop');
+  if (!btnBackToTop) return;
+
+  window.addEventListener('scroll', () => {
+    if (window.scrollY > 300) {
+      btnBackToTop.classList.add('show');
+    } else {
+      btnBackToTop.classList.remove('show');
+    }
+  });
+
+  btnBackToTop.addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+});
