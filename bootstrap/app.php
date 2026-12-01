@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureAdminPermission;
 use App\Http\Middleware\StorefrontPreferences;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -21,6 +22,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             StorefrontPreferences::class,
         ]);
+
+        $middleware->alias([
+            'admin.permission' => EnsureAdminPermission::class,
+        ]);
+
+        $middleware->redirectGuestsTo(
+            fn (Request $request): string => ($request->is('admin') || $request->is('admin/*')) ? '/admin/login' : '/login',
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

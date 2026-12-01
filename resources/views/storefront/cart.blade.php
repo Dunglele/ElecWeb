@@ -119,6 +119,8 @@
                                     $qty = (int) $item->quantity;
                                     $moq = max(1, (int) ($prod->moq ?? 1));
                                     $multiple = max(1, (int) ($prod->order_multiple ?? 1));
+                                    $minValidQty = (int) (ceil($moq / $multiple) * $multiple);
+                                    $displayQty = max($minValidQty, $qty);
                                     $avail = (int) ($prod->inventoryBalance->available ?? 0);
                                     $unitExcl = (float) ($item->unit_price_cached ?? ($prod ? (float) ($prod->resolveTierPricing($qty)['unit_price'] ?? $prod->base_price ?? 0) : 0));
                                     $vatRate = (float) ($prod->vat_rate ?? 0.1);
@@ -161,12 +163,12 @@
                                                 <input
                                                     type="number"
                                                     name="quantity"
-                                                    value="{{ $qty }}"
-                                                    min="{{ $moq }}"
+                                                    value="{{ $displayQty }}"
+                                                    min="{{ $minValidQty }}"
                                                     step="{{ $multiple }}"
                                                     required
                                                     aria-label="Số lượng {{ $prod->mpn ?? '' }}"
-                                                    class="h-[34px] w-[72px] rounded-[4px] border border-[#D0D7DE] bg-white px-2 text-right ew-mono text-[13px]"
+                                                    class="h-[44px] md:h-[34px] w-[72px] rounded-[4px] border border-[#D0D7DE] bg-white px-2 text-right ew-mono text-[13px]"
                                                 >
                                                 <x-button type="submit" variant="outline" size="sm">Lưu</x-button>
                                             </div>

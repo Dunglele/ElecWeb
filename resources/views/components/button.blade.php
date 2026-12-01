@@ -27,14 +27,16 @@
 
     $isBlocked = (bool) ($disabled || $loading);
 
-    $baseClass = implode(' ', [
+    $commonClass = implode(' ', [
         'inline-flex items-center justify-center rounded-[4px] border font-semibold leading-none transition-colors select-none',
-        $isBlocked ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'cursor-pointer',
-        'disabled:opacity-50 disabled:cursor-not-allowed',
         $variants[$variant] ?? $variants['primary'],
         $sizes[$size] ?? $sizes['md'],
         $fullWidth ? 'w-full' : '',
     ]);
+
+    // Buttons use dynamic disabled:* classes so JS setting btn.disabled = false restores clickability immediately
+    $buttonClass = $commonClass . ' cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none';
+    $linkClass = $commonClass . ($isBlocked ? ' opacity-50 cursor-not-allowed pointer-events-none' : ' cursor-pointer');
 @endphp
 
 @if ($href)
@@ -44,7 +46,7 @@
             aria-disabled="true"
             @if ($loading) aria-busy="true" @endif
             tabindex="-1"
-            {{ $attributes->merge(['class' => $baseClass]) }}
+            {{ $attributes->merge(['class' => $linkClass]) }}
         >
             @if ($loading)
                 <span data-btn-spinner class="ew-spinner" aria-hidden="true"></span>
@@ -54,7 +56,7 @@
     @else
         <a
             href="{{ $href }}"
-            {{ $attributes->merge(['class' => $baseClass]) }}
+            {{ $attributes->merge(['class' => $linkClass]) }}
         >
             <span>{{ $slot }}</span>
         </a>
@@ -64,7 +66,7 @@
         type="{{ $type }}"
         @disabled($isBlocked)
         @if ($loading) aria-busy="true" @endif
-        {{ $attributes->merge(['class' => $baseClass]) }}
+        {{ $attributes->merge(['class' => $buttonClass]) }}
     >
         <span data-btn-spinner class="ew-spinner {{ $loading ? '' : 'hidden' }}" aria-hidden="true"></span>
         <span>{{ $slot }}</span>

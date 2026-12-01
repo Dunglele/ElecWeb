@@ -1,6 +1,8 @@
 @php
-    $resetToken = $token ?? request()->route('token') ?? request()->query('token', '');
-    $resetEmail = old('email', $email ?? request()->query('email', ''));
+    $rawToken = $token ?? request()->route('token') ?? request()->query('token', '');
+    $resetToken = is_scalar($rawToken) ? (string) $rawToken : '';
+    $rawEmail = $email ?? request()->query('email', '');
+    $resetEmail = old('email', is_scalar($rawEmail) ? (string) $rawEmail : '');
 @endphp
 
 @extends('layouts.auth', [

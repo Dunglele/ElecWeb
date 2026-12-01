@@ -61,7 +61,9 @@
 @extends('layouts.storefront', [
     'title' => $pageTitle,
     'description' => $pageDesc,
-    'canonical' => url($canonicalPath),
+    'canonical' => (is_array($seo ?? null) && ! empty($seo['canonical'])) ? $seo['canonical'] : ($canonical ?? url($canonicalPath)),
+    'seo' => $seo ?? null,
+    'jsonLd' => $jsonLd ?? null,
 ])
 
 @section('content')
@@ -77,7 +79,13 @@
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-12">
                     {{-- Image / Pinout Gallery --}}
                     <div data-pdp-gallery class="md:col-span-5 space-y-2.5">
-                        <div data-pdp-media-panel="photo" class="flex h-[220px] items-center justify-center rounded-[4px] border border-[#D0D7DE] bg-white p-3">
+                        <div
+                            id="ew-pdp-panel-photo"
+                            role="tabpanel"
+                            aria-labelledby="ew-pdp-tab-photo"
+                            data-pdp-media-panel="photo"
+                            class="flex h-[220px] items-center justify-center rounded-[4px] border border-[#D0D7DE] bg-white p-3"
+                        >
                             <img
                                 src="{{ $mainImage }}"
                                 alt="{{ $product->mpn }}"
@@ -89,7 +97,14 @@
                         </div>
 
                         @if ($hasPinout)
-                            <div data-pdp-media-panel="pinout" class="hidden flex h-[220px] items-center justify-center rounded-[4px] border border-[#D0D7DE] bg-white p-3">
+                            <div
+                                id="ew-pdp-panel-pinout"
+                                role="tabpanel"
+                                aria-labelledby="ew-pdp-tab-pinout"
+                                data-pdp-media-panel="pinout"
+                                hidden
+                                class="hidden flex h-[220px] items-center justify-center rounded-[4px] border border-[#D0D7DE] bg-white p-3"
+                            >
                                 <img
                                     src="{{ $product->pinout_image_path }}"
                                     alt="Sơ đồ chân {{ $product->mpn }}"
@@ -102,18 +117,24 @@
 
                             <div class="grid grid-cols-2 gap-2" role="tablist" aria-label="Hình ảnh linh kiện">
                                 <button
+                                    id="ew-pdp-tab-photo"
                                     type="button"
                                     role="tab"
                                     aria-selected="true"
+                                    aria-controls="ew-pdp-panel-photo"
+                                    tabindex="0"
                                     data-pdp-media-tab="photo"
-                                    class="min-h-[36px] rounded-[4px] border border-[#004A85] bg-[#EBF3FA] px-2 text-[12px] font-semibold text-[#004A85] cursor-pointer"
+                                    class="min-h-[44px] md:min-h-[36px] rounded-[4px] border border-[#004A85] bg-[#EBF3FA] px-2 text-[12px] font-semibold text-[#004A85] cursor-pointer"
                                 >Ảnh linh kiện</button>
                                 <button
+                                    id="ew-pdp-tab-pinout"
                                     type="button"
                                     role="tab"
                                     aria-selected="false"
+                                    aria-controls="ew-pdp-panel-pinout"
+                                    tabindex="-1"
                                     data-pdp-media-tab="pinout"
-                                    class="min-h-[36px] rounded-[4px] border border-[#D0D7DE] bg-white px-2 text-[12px] font-semibold text-[#4A5568] cursor-pointer"
+                                    class="min-h-[44px] md:min-h-[36px] rounded-[4px] border border-[#D0D7DE] bg-white px-2 text-[12px] font-semibold text-[#4A5568] cursor-pointer"
                                 >Sơ đồ chân (Pinout)</button>
                             </div>
                         @elseif (! filled($product->image_path))

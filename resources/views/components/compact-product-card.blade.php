@@ -22,6 +22,7 @@
 @php
     $safeMoq = max(1, (int) $moq);
     $safeMultiple = max(1, (int) $multiple);
+    $defaultQty = (int) (ceil($safeMoq / $safeMultiple) * $safeMultiple);
     $stockCount = (int) $stock;
     $stockVariant = $stockCount > 50 ? 'in-stock' : ($stockCount > 0 ? 'warn' : 'out-of-stock');
     $stockLabel = $stockCount > 0 ? number_format($stockCount) . ' ' . __('ui.status.in_stock') : __('ui.status.out_of_stock');
@@ -127,9 +128,9 @@
                 <input
                     id="{{ $qtyInputId }}"
                     type="number"
-                    min="{{ $safeMoq }}"
+                    min="{{ $defaultQty }}"
                     step="{{ $safeMultiple }}"
-                    value="{{ $safeMoq }}"
+                    value="{{ $defaultQty }}"
                     aria-label="Số lượng {{ $mpn }}"
                     class="h-[44px] w-[76px] rounded-[4px] border border-[#D0D7DE] px-2 text-center text-[13px] ew-mono"
                 />
@@ -146,9 +147,9 @@
                     id="{{ $qtyInputId }}"
                     type="number"
                     name="quantity"
-                    min="{{ $safeMoq }}"
+                    min="{{ $defaultQty }}"
                     step="{{ $safeMultiple }}"
-                    value="{{ $safeMoq }}"
+                    value="{{ $defaultQty }}"
                     required
                     aria-label="Số lượng {{ $mpn }}"
                     class="h-[44px] w-[76px] rounded-[4px] border border-[#D0D7DE] px-2 text-center text-[13px] ew-mono"

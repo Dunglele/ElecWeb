@@ -7,6 +7,7 @@
     'shipping' => 0,
     'total' => 0,
     'itemCount' => null,
+    'esdPackaging' => false,
 ])
 
 @php
@@ -84,10 +85,12 @@
             </div>
         </dl>
 
-        <div class="flex items-start gap-2 rounded-[4px] bg-[#F4F6F9] px-2.5 py-2 text-[12px] text-[#4A5568]">
-            <x-icon name="shield" size="15" class="mt-0.5 text-[#0F766E]" />
-            <span>{{ __('ui.checkout.esd_note') }}</span>
-        </div>
+        @if ($esdPackaging)
+            <div class="flex items-start gap-2 rounded-[4px] bg-[#F4F6F9] px-2.5 py-2 text-[12px] text-[#4A5568]">
+                <x-icon name="shield" size="15" class="mt-0.5 text-[#0F766E]" />
+                <span>Đã chọn gói đóng gói chống tĩnh điện (ESD Safe Packaging).</span>
+            </div>
+        @endif
 
         @if (trim((string) $slot) !== '')
             <div class="pt-1">

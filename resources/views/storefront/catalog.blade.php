@@ -3,22 +3,98 @@
     $brands = $brands ?? collect();
     $attributeFilters = $attributeFilters ?? [];
     $activeFilters = $activeFilters ?? [];
+    $normalizedFilters = is_array($filters ?? null) ? $filters : (is_array($activeFilters) && ! array_is_list($activeFilters) ? $activeFilters : []);
 
-    $q = (string) request()->query('q', '');
-    $selectedBrand = (string) request()->query('brand', '');
-    $selectedCategory = (string) request()->query('category', $category->slug ?? '');
-    $onlyInStock = (bool) request()->query('stock');
-    $onlyRohs = (bool) request()->query('rohs');
-    $selectedPackaging = (string) request()->query('packaging', '');
-    $selectedSort = (string) request()->query('sort', 'newest');
-    $pageSize = (int) request()->query('page_size', is_object($products ?? null) && method_exists($products, 'perPage') ? $products->perPage() : 25);
+    // Safe scalar extractors so malformed array query params (?q[]=1, ?attrs[x][][]=1) NEVER throw Array-to-string 500
+    $scalarFrom = static function ($value, string $default = ''): string {
+        return is_scalar($value) ? trim((string) $value) : $default;
+    };
+    $scalarQuery = static function (string $key, string $default = '') use ($normalizedFilters, $scalarFrom): string {
+        if (array_key_exists($key, $normalizedFilters)) {
+            return $scalarFrom($normalizedFilters[$key], $default);
+        }
+        return $scalarFrom(request()->query($key, $default), $default);
+    };
+    $boolQuery = static function (string $key) use ($normalizedFilters): bool {
+        $raw = array_key_exists($key, $normalizedFilters) ? $normalizedFilters[$key] : request()->query($key);
+        if (is_bool($raw)) {
+            return $raw;
+        }
+        return is_scalar($raw) && in_array(strtolower(trim((string) $raw)), ['1', 'true', 'yes', 'on'], true);
+    };
+
+    $q = $scalarQuery('q', '');
+    $selectedBrand = $scalarQuery('brand', isset($brand) && is_object($brand) ? (string) ($brand->slug ?? '') : '');
+    $selectedCategory = $scalarQuery('category', $category ? (string) ($category->slug ?? '') : '');
+    $onlyInStock = $boolQuery('stock');
+    $onlyRohs = $boolQuery('rohs');
+    $selectedPackaging = $scalarQuery('packaging', '');
+
+    // Sortable attributes whitelist from $attributeFilters
+    $sortableAttrs = [];
+    foreach ($attributeFilters as $af) {
+        $isSort = is_array($af) ? ($af['is_sortable'] ?? false) : ($af->is_sortable ?? false);
+        $code = is_array($af) ? ($af['code'] ?? '') : ($af->code ?? '');
+        $name = is_array($af) ? ($af['name'] ?? $code) : ($af->name ?? $code);
+        if ($isSort && is_string($code) && $code !== '') {
+            $sortableAttrs[$code] = (string) $name;
+        }
+    }
+
+    $allowedSorts = array_merge(['newest', 'price_asc', 'price_desc', 'mpn'], array_keys($sortableAttrs));
+    $rawSort = $scalarQuery('sort', 'newest');
+    $selectedSort = in_array($rawSort, $allowedSorts, true) ? $rawSort : 'newest';
+
+    $defaultPageSize = is_object($products ?? null) && method_exists($products, 'perPage') ? (int) $products->perPage() : 25;
+    $rawPageSize = array_key_exists('page_size', $normalizedFilters) ? $normalizedFilters['page_size'] : request()->query('page_size', $defaultPageSize);
+    $pageSize = (is_scalar($rawPageSize) && is_numeric($rawPageSize)) ? (int) $rawPageSize : $defaultPageSize;
     if (! in_array($pageSize, [25, 50, 100], true)) {
         $pageSize = 25;
     }
 
-    $selectedAttrs = (array) request()->query('attrs', []);
-    $selectedMin = (array) request()->query('min', []);
-    $selectedMax = (array) request()->query('max', []);
+    // Nested-array-safe normalization for attrs[code][], min[code], max[code]
+    $rawAttrs = array_key_exists('attrs', $normalizedFilters) ? $normalizedFilters['attrs'] : request()->query('attrs', []);
+    $selectedAttrs = [];
+    if (is_array($rawAttrs)) {
+        foreach ($rawAttrs as $attrCode => $vals) {
+            if (! is_string($attrCode) || $attrCode === '') {
+                continue;
+            }
+            $list = is_array($vals) ? $vals : [$vals];
+            $cleanVals = [];
+            foreach ($list as $v) {
+                if (is_scalar($v)) {
+                    $sv = trim((string) $v);
+                    if ($sv !== '') {
+                        $cleanVals[] = $sv;
+                    }
+                }
+            }
+            if (count($cleanVals) > 0) {
+                $selectedAttrs[$attrCode] = array_values(array_unique($cleanVals));
+            }
+        }
+    }
+
+    $rawMin = array_key_exists('min', $normalizedFilters) ? $normalizedFilters['min'] : request()->query('min', []);
+    $selectedMin = [];
+    if (is_array($rawMin)) {
+        foreach ($rawMin as $attrCode => $v) {
+            if (is_string($attrCode) && $attrCode !== '' && is_scalar($v) && trim((string) $v) !== '') {
+                $selectedMin[$attrCode] = trim((string) $v);
+            }
+        }
+    }
+
+    $rawMax = array_key_exists('max', $normalizedFilters) ? $normalizedFilters['max'] : request()->query('max', []);
+    $selectedMax = [];
+    if (is_array($rawMax)) {
+        foreach ($rawMax as $attrCode => $v) {
+            if (is_string($attrCode) && $attrCode !== '' && is_scalar($v) && trim((string) $v) !== '') {
+                $selectedMax[$attrCode] = trim((string) $v);
+            }
+        }
+    }
 
     $categoryUrl = function ($cat, $parent = null): string {
         if ($parent && filled($parent->slug)) {
@@ -43,11 +119,15 @@
         return filled($ds->external_url) ? $ds->external_url : (filled($ds->file_path) ? $ds->file_path : null);
     };
 
+    $currentPath = '/' . ltrim((string) request()->path(), '/');
     $formAction = $category
         ? $categoryUrl($category, $category->relationLoaded('parent') ? $category->parent : null)
-        : '/search';
+        : (str_starts_with($currentPath, '/brands/') ? $currentPath : '/search');
 
-    $canonicalUrl = url($formAction);
+    // Preserve controller-provided $seo['canonical'] or $canonical (e.g. /brands/{slug}) without overwriting
+    $resolvedCanonical = (is_array($seo ?? null) && ! empty($seo['canonical']) && is_string($seo['canonical']))
+        ? $seo['canonical']
+        : ((isset($canonical) && is_string($canonical) && $canonical !== '') ? $canonical : url($formAction));
 
     // Breadcrumb items
     $breadcrumbs = [['label' => 'Trang chủ', 'url' => '/']];
@@ -60,10 +140,23 @@
         $breadcrumbs[] = ['label' => $q !== '' ? 'Tìm kiếm: ' . $q : 'Danh mục & Tìm kiếm linh kiện'];
     }
 
-    // Helper to build query URL with a specific param toggled or removed
-    $queryWithout = function (string $key, ?string $subKey = null, ?string $subValue = null) use ($formAction): string {
-        $params = request()->query();
-        unset($params['page']);
+    // Build clean normalized base query array for safe chip/toggle URLs
+    $cleanQueryParams = array_filter([
+        'q' => $q !== '' ? $q : null,
+        'brand' => $selectedBrand !== '' ? $selectedBrand : null,
+        'category' => (! $category && $selectedCategory !== '') ? $selectedCategory : null,
+        'stock' => $onlyInStock ? '1' : null,
+        'rohs' => $onlyRohs ? '1' : null,
+        'packaging' => $selectedPackaging !== '' ? $selectedPackaging : null,
+        'sort' => $selectedSort !== 'newest' ? $selectedSort : null,
+        'page_size' => $pageSize !== 25 ? (string) $pageSize : null,
+        'attrs' => count($selectedAttrs) > 0 ? $selectedAttrs : null,
+        'min' => count($selectedMin) > 0 ? $selectedMin : null,
+        'max' => count($selectedMax) > 0 ? $selectedMax : null,
+    ], static fn ($v) => $v !== null);
+
+    $queryWithout = function (string $key, ?string $subKey = null, ?string $subValue = null) use ($formAction, $cleanQueryParams): string {
+        $params = $cleanQueryParams;
         if ($subKey === null) {
             unset($params[$key]);
         } elseif ($subValue === null) {
@@ -77,7 +170,7 @@
             if (isset($params[$key][$subKey]) && is_array($params[$key][$subKey])) {
                 $params[$key][$subKey] = array_values(array_filter(
                     $params[$key][$subKey],
-                    fn ($v) => (string) $v !== (string) $subValue
+                    static fn ($v) => is_scalar($v) && (string) $v !== $subValue
                 ));
                 if (count($params[$key][$subKey]) === 0) {
                     unset($params[$key][$subKey]);
@@ -91,10 +184,9 @@
         return $qs !== '' ? $formAction . '?' . $qs : $formAction;
     };
 
-    $queryToggle = function (string $key, string $val) use ($formAction): string {
-        $params = request()->query();
-        unset($params['page']);
-        if (isset($params[$key]) && (string) $params[$key] === $val) {
+    $queryToggle = function (string $key, string $val) use ($formAction, $cleanQueryParams): string {
+        $params = $cleanQueryParams;
+        if (isset($params[$key]) && is_scalar($params[$key]) && (string) $params[$key] === $val) {
             unset($params[$key]);
         } else {
             $params[$key] = $val;
@@ -125,21 +217,15 @@
             $chips[] = ['label' => 'Đóng gói: ' . $selectedPackaging, 'remove_url' => $queryWithout('packaging')];
         }
         foreach ($selectedAttrs as $code => $vals) {
-            foreach ((array) $vals as $v) {
-                if ((string) $v !== '') {
-                    $chips[] = ['label' => "{$code}: {$v}", 'remove_url' => $queryWithout('attrs', (string) $code, (string) $v)];
-                }
+            foreach ($vals as $v) {
+                $chips[] = ['label' => "{$code}: {$v}", 'remove_url' => $queryWithout('attrs', $code, $v)];
             }
         }
         foreach ($selectedMin as $code => $v) {
-            if ($v !== '' && $v !== null) {
-                $chips[] = ['label' => "{$code} >= {$v}", 'remove_url' => $queryWithout('min', (string) $code)];
-            }
+            $chips[] = ['label' => "{$code} >= {$v}", 'remove_url' => $queryWithout('min', $code)];
         }
         foreach ($selectedMax as $code => $v) {
-            if ($v !== '' && $v !== null) {
-                $chips[] = ['label' => "{$code} <= {$v}", 'remove_url' => $queryWithout('max', (string) $code)];
-            }
+            $chips[] = ['label' => "{$code} <= {$v}", 'remove_url' => $queryWithout('max', $code)];
         }
     }
 
@@ -152,22 +238,13 @@
         : ($q !== '' ? 'Tìm kiếm "' . $q . '" | ElecWeb HUIT' : 'Tra cứu Linh kiện | ElecWeb HUIT');
 
     $packagingOptions = ['Cut Tape', 'Tape & Reel', 'Tray', 'Tube', 'Bulk', 'Box'];
-
-    // Sortable attributes from $attributeFilters
-    $sortableAttrs = [];
-    foreach ($attributeFilters as $af) {
-        $isSort = is_array($af) ? ($af['is_sortable'] ?? false) : ($af->is_sortable ?? false);
-        $code = is_array($af) ? ($af['code'] ?? '') : ($af->code ?? '');
-        $name = is_array($af) ? ($af['name'] ?? $code) : ($af->name ?? $code);
-        if ($isSort && $code !== '') {
-            $sortableAttrs[$code] = $name;
-        }
-    }
 @endphp
 
 @extends('layouts.storefront', [
     'title' => $pageTitle,
-    'canonical' => $canonicalUrl,
+    'canonical' => $resolvedCanonical,
+    'seo' => $seo ?? null,
+    'jsonLd' => $jsonLd ?? null,
     'searchQuery' => $q,
 ])
 
@@ -223,35 +300,35 @@
 
             <a
                 href="{{ $queryToggle('stock', '1') }}"
-                class="inline-flex min-h-[36px] items-center gap-1.5 rounded-[4px] border px-2.5 text-[12.5px] font-semibold {{ $onlyInStock ? 'border-[#157347] bg-[#E8F5E9] text-[#157347]' : 'border-[#D0D7DE] bg-[#F4F6F9] text-[#1A202C] hover:bg-[#EBF3FA]' }}"
+                class="inline-flex min-h-[44px] md:min-h-[36px] items-center gap-1.5 rounded-[4px] border px-2.5 text-[12.5px] font-semibold {{ $onlyInStock ? 'border-[#157347] bg-[#E8F5E9] text-[#157347]' : 'border-[#D0D7DE] bg-[#F4F6F9] text-[#1A202C] hover:bg-[#EBF3FA]' }}"
             >
                 <span>Chỉ hiện còn hàng</span>
             </a>
 
             <a
                 href="{{ $queryToggle('rohs', '1') }}"
-                class="inline-flex min-h-[36px] items-center gap-1.5 rounded-[4px] border px-2.5 text-[12.5px] font-semibold {{ $onlyRohs ? 'border-[#0F766E] bg-[#CCFBF1] text-[#0F766E]' : 'border-[#D0D7DE] bg-[#F4F6F9] text-[#1A202C] hover:bg-[#EBF3FA]' }}"
+                class="inline-flex min-h-[44px] md:min-h-[36px] items-center gap-1.5 rounded-[4px] border px-2.5 text-[12.5px] font-semibold {{ $onlyRohs ? 'border-[#0F766E] bg-[#CCFBF1] text-[#0F766E]' : 'border-[#D0D7DE] bg-[#F4F6F9] text-[#1A202C] hover:bg-[#EBF3FA]' }}"
             >
                 <span>RoHS</span>
             </a>
 
             <a
                 href="{{ $queryToggle('packaging', 'Cut Tape') }}"
-                class="inline-flex min-h-[36px] items-center gap-1.5 rounded-[4px] border px-2.5 text-[12.5px] font-semibold {{ $selectedPackaging === 'Cut Tape' ? 'border-[#004A85] bg-[#EBF3FA] text-[#004A85]' : 'border-[#D0D7DE] bg-[#F4F6F9] text-[#1A202C] hover:bg-[#EBF3FA]' }}"
+                class="inline-flex min-h-[44px] md:min-h-[36px] items-center gap-1.5 rounded-[4px] border px-2.5 text-[12.5px] font-semibold {{ $selectedPackaging === 'Cut Tape' ? 'border-[#004A85] bg-[#EBF3FA] text-[#004A85]' : 'border-[#D0D7DE] bg-[#F4F6F9] text-[#1A202C] hover:bg-[#EBF3FA]' }}"
             >
                 <span>Cut Tape</span>
             </a>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-[13px]">
-            <label class="inline-flex items-center gap-1.5">
+            <label class="inline-flex min-h-[44px] md:min-h-[36px] items-center gap-1.5">
                 <span class="text-[#4A5568]">Sắp xếp:</span>
                 <select
                     name="sort"
                     form="ew-catalog-filter-form"
                     data-auto-submit
                     aria-label="Sắp xếp kết quả"
-                    class="h-[36px] rounded-[4px] border border-[#D0D7DE] bg-white px-2.5 text-[13px] text-[#1A202C]"
+                    class="h-[44px] md:h-[36px] rounded-[4px] border border-[#D0D7DE] bg-white px-2.5 text-[13px] text-[#1A202C]"
                 >
                     <option value="newest" @selected($selectedSort === 'newest')>Mới nhất</option>
                     <option value="price_asc" @selected($selectedSort === 'price_asc')>Giá tăng dần</option>
@@ -263,14 +340,14 @@
                 </select>
             </label>
 
-            <label class="inline-flex items-center gap-1.5">
+            <label class="inline-flex min-h-[44px] md:min-h-[36px] items-center gap-1.5">
                 <span class="text-[#4A5568]">Hiển thị:</span>
                 <select
                     name="page_size"
                     form="ew-catalog-filter-form"
                     data-auto-submit
                     aria-label="Số dòng mỗi trang"
-                    class="h-[36px] rounded-[4px] border border-[#D0D7DE] bg-white px-2 ew-mono text-[13px] text-[#1A202C]"
+                    class="h-[44px] md:h-[36px] rounded-[4px] border border-[#D0D7DE] bg-white px-2 ew-mono text-[13px] text-[#1A202C]"
                 >
                     @foreach ([25, 50, 100] as $sz)
                         <option value="{{ $sz }}" @selected($pageSize === $sz)>{{ $sz }}</option>
@@ -537,6 +614,7 @@
                         $vatRate = (float) ($product->vat_rate ?? 0.1);
                         $moq = max(1, (int) ($product->moq ?? 1));
                         $multiple = max(1, (int) ($product->order_multiple ?? 1));
+                        $defaultQty = (int) (ceil($moq / $multiple) * $multiple);
                         $dsUrl = $resolveDatasheet($product);
                     @endphp
                     <tr>
@@ -631,9 +709,9 @@
                                 <input
                                     type="number"
                                     name="quantity"
-                                    min="{{ $moq }}"
+                                    min="{{ $defaultQty }}"
                                     step="{{ $multiple }}"
-                                    value="{{ $moq }}"
+                                    value="{{ $defaultQty }}"
                                     required
                                     aria-label="Số lượng {{ $product->mpn }}"
                                     class="h-[30px] w-[62px] rounded-[4px] border border-[#D0D7DE] bg-white px-1.5 text-right ew-mono text-[12.5px]"
@@ -721,7 +799,7 @@
                                     $oVal = is_array($opt) ? (string) ($opt['value'] ?? '') : (string) ($opt->value ?? $opt);
                                     $oLbl = is_array($opt) ? (string) ($opt['label'] ?? $oVal) : (string) ($opt->label ?? $oVal);
                                 @endphp
-                                <label class="flex min-h-[40px] items-center gap-2 text-[13px]">
+                                <label class="flex min-h-[44px] items-center gap-2 text-[13px]">
                                     <input type="checkbox" name="attrs[{{ $code }}][]" value="{{ $oVal }}" @checked(in_array($oVal, $checkedVals, true)) class="h-4 w-4 accent-[#004A85]">
                                     <span class="ew-mono">{{ $oLbl }}</span>
                                 </label>

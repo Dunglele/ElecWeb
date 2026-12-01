@@ -97,7 +97,7 @@
             <section class="rounded-[6px] border border-[#D0D7DE] bg-white p-4 space-y-3">
                 <div class="flex items-center justify-between">
                     <h2 class="text-[15px] font-semibold text-[#003366]">Chuyển trạng thái (State Machine)</h2>
-                    <x-badge variant="info">{{ $st }}</x-badge>
+                    <x-order-status-badge :status="$order->status" />
                 </div>
 
                 @if (count($allowed) === 0)
@@ -127,6 +127,47 @@
                         </x-button>
                     </form>
                 @endif
+            </section>
+
+            @if ($order->payment_method === 'po' || filled($order->po_number))
+                <section class="rounded-[6px] border border-[#0070C0]/40 bg-white p-4 space-y-3">
+                    <h2 class="text-[15px] font-semibold text-[#004A85]">Xét duyệt &amp; Thanh toán Purchase Order (PO)</h2>
+                    <div class="text-[13px] space-y-1">
+                        <div><strong>Số PO:</strong> <span class="ew-mono">{{ $order->po_number ?: '—' }}</span></div>
+                        <div><strong>Hạn thanh toán:</strong> <span class="ew-mono">{{ optional($order->po_due_date)->format('d/m/Y') ?? '—' }}</span></div>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <form method="POST" action="/admin/orders/{{ $order->id }}/po/approve" data-submit-lock>
+                            @csrf
+                            <x-button type="submit" variant="cta" size="sm">Duyệt PO</x-button>
+                        </form>
+                        <form method="POST" action="/admin/orders/{{ $order->id }}/po/settle" data-submit-lock>
+                            @csrf
+                            <x-button type="submit" variant="primary" size="sm">Ghi nhận tất toán PO</x-button>
+                        </form>
+                        <form method="POST" action="/admin/orders/{{ $order->id }}/po/reject" data-submit-lock class="flex items-center gap-1.5 w-full pt-1">
+                            @csrf
+                            <input type="text" name="note" placeholder="Lý do từ chối PO..." class="h-[32px] flex-1 rounded-[4px] border border-[#D0D7DE] px-2 text-[12px]">
+                            <x-button type="submit" variant="danger" size="sm">Từ chối PO</x-button>
+                        </form>
+                    </div>
+                </section>
+            @endif
+
+            {{-- VAT Invoice PDF Download & Upload --}}
+            <section class="rounded-[6px] border border-[#D0D7DE] bg-white p-4 space-y-3">
+                <h2 class="text-[15px] font-semibold text-[#003366]">Hóa đơn VAT (PDF)</h2>
+                <div class="flex flex-wrap gap-2">
+                    <x-button href="/admin/orders/{{ $order->id }}/vat-invoice" target="_blank" variant="outline" size="sm">
+                        Tải Hóa đơn PDF {{ $order->vat_invoice_is_mock ? '[MOCK]' : '' }}
+                    </x-button>
+                </div>
+                <form method="POST" action="/admin/orders/{{ $order->id }}/vat-invoice" enctype="multipart/form-data" data-submit-lock class="space-y-2 border-t border-[#D0D7DE] pt-2.5">
+                    @csrf
+                    <label for="ew-vat-pdf" class="block text-[12px] font-semibold text-[#1A202C]">Tải lên tệp Hóa đơn VAT PDF</label>
+                    <input id="ew-vat-pdf" type="file" name="vat_invoice_pdf" accept="application/pdf" required class="block w-full text-[12px] text-[#4A5568]">
+                    <x-button type="submit" variant="primary" size="sm">Lưu Hóa đơn PDF</x-button>
+                </form>
             </section>
 
             <section class="rounded-[6px] border border-[#D0D7DE] bg-white p-4 space-y-2 text-[13px]">

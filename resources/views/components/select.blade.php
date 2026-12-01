@@ -19,7 +19,7 @@
     }
     $currentVal = old($name ?? '', $selected);
     $selectClass = implode(' ', [
-        'w-full h-[36px] rounded-[4px] border bg-white px-2.5 pr-8 text-[14px] text-[#1A202C] transition-colors',
+        'w-full h-[44px] md:h-[36px] rounded-[4px] border bg-white px-2.5 pr-8 text-[14px] text-[#1A202C] transition-colors',
         $resolvedError ? 'border-[#B91C1C]' : 'border-[#D0D7DE] hover:border-[#8C959F] focus:border-[#0070C0]',
         $disabled ? 'bg-[#F4F6F9] opacity-60 cursor-not-allowed' : '',
     ]);

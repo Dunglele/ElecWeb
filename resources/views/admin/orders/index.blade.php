@@ -1,8 +1,8 @@
 @php
     $orders = $orders ?? collect();
-    $q = (string) request()->query('q', '');
-    $statusFilter = (string) request()->query('status', '');
-    $paymentFilter = (string) request()->query('payment_status', '');
+    $q = is_scalar($v = request()->query('q', '')) ? trim((string) $v) : '';
+    $statusFilter = is_scalar($v = request()->query('status', '')) ? trim((string) $v) : '';
+    $paymentFilter = is_scalar($v = request()->query('payment_status', '')) ? trim((string) $v) : '';
 @endphp
 
 @extends('layouts.admin', [
@@ -94,10 +94,10 @@
                         <div class="font-medium text-[#1A202C]">{{ $order->user->name ?? $order->guest_name ?? 'Khách vãng lai' }}</div>
                         <div class="text-[12px] text-[#4A5568]">{{ $order->user->email ?? $order->guest_email ?? '' }}</div>
                     </td>
-                    <td class="whitespace-nowrap"><x-badge :variant="$stVariant">{{ $st }}</x-badge></td>
+                    <td class="whitespace-nowrap"><x-order-status-badge :status="$order->status" /></td>
                     <td class="whitespace-nowrap">
                         <div class="ew-mono text-[12px] font-semibold uppercase">{{ $order->payment_method }}</div>
-                        <div class="text-[11.5px] text-[#4A5568]">{{ $order->payment_status }}</div>
+                        <x-order-status-badge :status="$order->payment_status" type="payment" class="mt-0.5" />
                     </td>
                     <td class="whitespace-nowrap text-[12.5px]">
                         <div>{{ $order->shipping_method }}</div>

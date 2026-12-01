@@ -133,32 +133,69 @@ export function initCatalog(root = document) {
         { signal: ac.signal }
     );
 
-    // 4. PDP media tab switcher (product image vs pinout diagram)
+    // 4. PDP media tab switcher (roving tabindex + ArrowLeft/Right/Home/End + synced hidden/aria-selected)
+    const activatePdpTab = (gallery, targetTab, { focus = false } = {}) => {
+        const target = targetTab.dataset.pdpMediaTab;
+        const tabs = Array.from(gallery.querySelectorAll('[data-pdp-media-tab]'));
+
+        tabs.forEach((btn) => {
+            const active = btn === targetTab;
+            btn.setAttribute('aria-selected', String(active));
+            btn.setAttribute('tabindex', active ? '0' : '-1');
+            btn.classList.toggle('border-[#004A85]', active);
+            btn.classList.toggle('bg-[#EBF3FA]', active);
+            btn.classList.toggle('text-[#004A85]', active);
+            btn.classList.toggle('border-[#D0D7DE]', !active);
+            btn.classList.toggle('bg-white', !active);
+            btn.classList.toggle('text-[#4A5568]', !active);
+        });
+
+        gallery.querySelectorAll('[data-pdp-media-panel]').forEach((panel) => {
+            const show = panel.dataset.pdpMediaPanel === target;
+            panel.classList.toggle('hidden', !show);
+            panel.hidden = !show;
+        });
+
+        if (focus) {
+            targetTab.focus();
+        }
+    };
+
     root.addEventListener(
         'click',
         (event) => {
             const tab = event.target.closest?.('[data-pdp-media-tab]');
             if (!tab) return;
             event.preventDefault();
+            const gallery = tab.closest('[data-pdp-gallery]');
+            if (gallery) activatePdpTab(gallery, tab, { focus: false });
+        },
+        { signal: ac.signal }
+    );
 
+    root.addEventListener(
+        'keydown',
+        (event) => {
+            const tab = event.target.closest?.('[data-pdp-media-tab]');
+            if (!tab) return;
             const gallery = tab.closest('[data-pdp-gallery]');
             if (!gallery) return;
 
-            const target = tab.dataset.pdpMediaTab;
-            gallery.querySelectorAll('[data-pdp-media-tab]').forEach((btn) => {
-                const active = btn === tab;
-                btn.setAttribute('aria-selected', String(active));
-                btn.classList.toggle('border-[#004A85]', active);
-                btn.classList.toggle('bg-[#EBF3FA]', active);
-                btn.classList.toggle('text-[#004A85]', active);
-                btn.classList.toggle('border-[#D0D7DE]', !active);
-                btn.classList.toggle('bg-white', !active);
-                btn.classList.toggle('text-[#4A5568]', !active);
-            });
+            const tabs = Array.from(gallery.querySelectorAll('[data-pdp-media-tab]'));
+            if (tabs.length < 2) return;
+            const idx = tabs.indexOf(tab);
+            if (idx === -1) return;
 
-            gallery.querySelectorAll('[data-pdp-media-panel]').forEach((panel) => {
-                panel.classList.toggle('hidden', panel.dataset.pdpMediaPanel !== target);
-            });
+            let nextIdx = null;
+            if (event.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+            else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+            else if (event.key === 'Home') nextIdx = 0;
+            else if (event.key === 'End') nextIdx = tabs.length - 1;
+
+            if (nextIdx !== null) {
+                event.preventDefault();
+                activatePdpTab(gallery, tabs[nextIdx], { focus: true });
+            }
         },
         { signal: ac.signal }
     );

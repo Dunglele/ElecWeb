@@ -17,6 +17,7 @@
     $stockCount = (int) $stock;
     $safeMoq = max(1, (int) $moq);
     $safeMultiple = max(1, (int) $multiple);
+    $defaultQty = (int) (ceil($safeMoq / $safeMultiple) * $safeMultiple);
     $stockVariant = $stockCount > 50 ? 'in-stock' : ($stockCount > 0 ? 'warn' : 'out-of-stock');
 
     $normalizedTiers = [];
@@ -33,11 +34,21 @@
             ];
         }
     }
+    usort($normalizedTiers, static fn ($a, $b) => $a['min'] <=> $b['min']);
+
     if (count($normalizedTiers) === 0 && (float) $basePriceExcl > 0) {
         $normalizedTiers[] = ['min' => $safeMoq, 'price_excl' => (float) $basePriceExcl];
     }
 
-    $firstTierPrice = $normalizedTiers[0]['price_excl'] ?? (float) $basePriceExcl;
+    // Resolve highest tier with min <= $defaultQty (not hardcoded index 0)
+    $initialTierIdx = 0;
+    foreach ($normalizedTiers as $i => $tier) {
+        if ($tier['min'] <= $defaultQty) {
+            $initialTierIdx = $i;
+        }
+    }
+
+    $initialTierPrice = $normalizedTiers[$initialTierIdx]['price_excl'] ?? (float) $basePriceExcl;
     $uid = uniqid();
     $qtyInputId = 'ew-buybox-qty-' . $uid;
     $refInputId = 'ew-buybox-ref-' . $uid;
@@ -94,7 +105,7 @@
                             <tr
                                 data-tier-min="{{ $tier['min'] }}"
                                 data-tier-price-excl="{{ $tier['price_excl'] }}"
-                                class="{{ $idx === 0 ? 'bg-[#EBF3FA] font-semibold text-[#004A85]' : '' }}"
+                                class="{{ $idx === $initialTierIdx ? 'bg-[#EBF3FA] font-semibold text-[#004A85]' : '' }}"
                             >
                                 <td class="px-2.5 py-1.5">{{ number_format($tier['min']) }}+</td>
                                 <td class="px-2.5 py-1.5 text-right">
@@ -126,12 +137,12 @@
                     id="{{ $qtyInputId }}"
                     name="quantity"
                     type="number"
-                    min="{{ $safeMoq }}"
+                    min="{{ $defaultQty }}"
                     step="{{ $safeMultiple }}"
-                    value="{{ $safeMoq }}"
+                    value="{{ $defaultQty }}"
                     required
                     data-tier-qty-input
-                    class="h-[40px] w-28 rounded-[4px] border border-[#D0D7DE] bg-white px-2.5 text-right text-[14px] ew-mono font-semibold"
+                    class="h-[44px] md:h-[40px] w-28 rounded-[4px] border border-[#D0D7DE] bg-white px-2.5 text-right text-[14px] ew-mono font-semibold"
                 />
             </div>
 
@@ -145,20 +156,20 @@
                     type="text"
                     maxlength="120"
                     placeholder="VD: U1, R1-R10"
-                    class="h-[36px] w-full rounded-[4px] border border-[#D0D7DE] bg-white px-2.5 text-[13px] ew-mono text-[#1A202C]"
+                    class="h-[44px] md:h-[36px] w-full rounded-[4px] border border-[#D0D7DE] bg-white px-2.5 text-[13px] ew-mono text-[#1A202C]"
                 />
             </div>
 
             <div class="flex items-center justify-between text-[13px] text-[#4A5568]">
                 <span>Đơn giá áp dụng</span>
-                <span data-tier-selected-price data-price-excl="{{ $firstTierPrice }}" data-vat-rate="{{ $vatRate }}" class="ew-mono font-semibold text-[#1A202C]">
-                    {{ number_format(round($firstTierPrice), 0, ',', '.') }} ₫
+                <span data-tier-selected-price data-price-excl="{{ $initialTierPrice }}" data-vat-rate="{{ $vatRate }}" class="ew-mono font-semibold text-[#1A202C]">
+                    {{ number_format(round($initialTierPrice), 0, ',', '.') }} ₫
                 </span>
             </div>
             <div class="flex items-center justify-between border-t border-[#D0D7DE] pt-2 text-[14px]">
                 <span class="font-semibold text-[#1A202C]">Tạm tính dòng</span>
-                <span data-tier-ext-total data-price-excl="{{ $firstTierPrice * $safeMoq }}" data-vat-rate="{{ $vatRate }}" class="ew-mono text-[16px] font-bold text-[#004A85]">
-                    {{ number_format(round($firstTierPrice * $safeMoq), 0, ',', '.') }} ₫
+                <span data-tier-ext-total data-price-excl="{{ $initialTierPrice * $defaultQty }}" data-vat-rate="{{ $vatRate }}" class="ew-mono text-[16px] font-bold text-[#004A85]">
+                    {{ number_format(round($initialTierPrice * $defaultQty), 0, ',', '.') }} ₫
                 </span>
             </div>
         </div>

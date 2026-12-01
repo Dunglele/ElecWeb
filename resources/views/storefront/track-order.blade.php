@@ -1,8 +1,10 @@
 @php
     $order = $order ?? null;
     $notFound = (bool) ($notFound ?? false);
-    $orderCode = (string) request()->query('order_code', '');
-    $contact = (string) request()->query('contact', '');
+    $rawOrderCode = request()->query('order_code', '');
+    $rawContact = request()->query('contact', '');
+    $orderCode = is_scalar($rawOrderCode) ? trim((string) $rawOrderCode) : '';
+    $contact = is_scalar($rawContact) ? trim((string) $rawContact) : '';
 
     $timelineSteps = [
         'pending_payment' => 'Đặt hàng',
@@ -56,7 +58,7 @@
                         <div class="text-[12px] text-[#4A5568]">Mã đơn hàng</div>
                         <div class="ew-mono text-[16px] font-bold text-[#004A85]">{{ $order->order_code }}</div>
                     </div>
-                    <x-badge variant="info">{{ $currentStatus }}</x-badge>
+                    <x-order-status-badge :status="$order->status" />
                 </div>
 
                 {{-- 5-Step Progress Timeline --}}

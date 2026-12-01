@@ -66,9 +66,20 @@ Mỗi phần tử (array hoặc object) gồm:
 
 | Kiểm tra | Lệnh đã chạy | Kết quả thực tế |
 | :--- | :--- | :--- |
-| Production build Vite + Tailwind 4 | `npm run build` | **PASS** (exit 0, 280ms). Output: `public/build/assets/app-DeI9X8ZW.css` (69.78 kB / gzip 15.52 kB), `public/build/assets/app-XOc6ZTJj.js` (24.46 kB / gzip 7.40 kB). |
-| Không gọi `route()` chưa tồn tại | `grep -rn "route(" resources/views/storefront/ resources/views/components/ resources/views/layouts/` | **PASS**: 0 kết quả. |
-| Không dùng `innerHTML` trong JS | `grep -rn "innerHTML" resources/js/` | **PASS**: 0 lệnh gán `innerHTML`. |
+| Production build Vite + Tailwind 4 (sau vá SEO + malformed query) | `npm run build` | **PASS** (exit 0). |
+| Kiểm tra xuất JSON-LD an toàn | `grep -rn "application/ld+json" resources/views/` | **PASS**: `resources/views/layouts/base.blade.php` render `@foreach ($jsonLdBlocks as $ldJson)` với `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT` và khử trùng lặp theo fingerprint. |
+| Kiểm tra không cast raw `(string) request()->query(...)` | `grep -rn "(string) request()->query" resources/views/` | **PASS**: 0 kết quả; toàn bộ query đọc qua `is_scalar` / whitelist để tránh lỗi 500 Array-to-string khi query malformed. |
+
+### Bản vá Review SEO, Supervisor Audit & 5 Lỗi UI Review (đã áp dụng ở UI layer)
+1. **SEO & JSON-LD (`layouts/base.blade.php`, `layouts/storefront.blade.php`, `storefront/{home,catalog,product,brands}.blade.php`)**: Ưu tiên `$seo['title']`, `$seo['description']`, `$seo['canonical']`/`$canonical`, `$seo['robots']`/`$seo['noindex']` và `$jsonLd` từ controller; xuất `<script type="application/ld+json">` với `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT` và khử trùng lặp; không ghi đè canonical `/brands/{slug}`.
+2. **Malformed query safety (`storefront/catalog.blade.php` & các view lọc)**: Dùng `is_scalar` / whitelist `sort` & `page_size` và chuẩn hóa nested-array-safe cho `attrs[code][]`, `min[code]`, `max[code]`.
+3. **MOQ / Order Multiple step (`pdp-buy-box`, `compact-product-card`, `storefront/catalog`, `storefront/cart`)**: Tính `min` và `value` mặc định bằng `ceil($moq / $multiple) * $multiple`, giữ nguyên nhãn hiển thị `MOQ` gốc.
+4. **Button dynamic disabled state (`components/button.blade.php`)**: Tách class `<button>` dùng `disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none` (không gắn tĩnh `pointer-events-none` lên `<button>` để nút Compare kích hoạt bằng JS `disabled = false` click được ngay).
+5. **Initial Tier Pricing (`pdp-buy-box.blade.php` & `resources/js/modules/ui-controls.js`)**: Sắp xếp tier theo `min` tăng dần, chọn bậc cao nhất thỏa `min <= defaultQty` (không mặc định `index 0`), và chạy `syncBuyBoxTier()` ngay khi `initUiControls()` khởi tạo (cũng như khi `input` hoặc đổi VAT).
+6. **Pagination `page_size` (`components/pagination.blade.php`)**: Đổi sang `name="page_size"` nằm trong form GET `data-auto-submit`, giữ nguyên toàn bộ tham số filter/sort hiện hành và tự bỏ `page` để reset về trang 1.
+7. **PDP Image/Pinout Tabs A11y (`storefront/product.blade.php` & `resources/js/modules/catalog.js`)**: Bổ sung `id`/`aria-controls`/`role="tabpanel"`/`aria-labelledby`, roving `tabindex` (`0`/`-1`), điều hướng bàn phím `ArrowLeft`/`ArrowRight`/`Home`/`End` và đồng bộ `aria-selected` + `hidden`.
+8. **Touch target 44px mobile**: Nâng chiều cao tối thiểu `44px` trên mobile (`h-[44px] md:h-[36px]` / `min-h-[44px]`) cho `components/input`, `components/select`, `components/pagination`, filter toolbar/drawer `catalog.blade.php`, quantity inputs `pdp-buy-box`/`cart`, và tab lọc `account/orders/index.blade.php`.
+- **Build sau bản vá 5 lỗi:** `npm run build` **PASS** (248ms) — `app-BS-_KI73.css` (72.79 kB / gzip 16.02 kB), `app-CEvARbE-.js` (32.67 kB / gzip 9.75 kB). **Chưa chạy Browser QA thực tế / PHP runtime.**
 
 ---
 

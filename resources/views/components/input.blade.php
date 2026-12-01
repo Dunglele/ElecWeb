@@ -24,7 +24,7 @@
     $describedBy = trim(($errorId ? $errorId . ' ' : '') . ($hintId ?? ''));
     $isPassword = $type === 'password';
     $inputClass = implode(' ', [
-        'w-full h-[36px] rounded-[4px] border bg-white px-3 text-[14px] text-[#1A202C] placeholder:text-[#4A5568]/70 transition-colors',
+        'w-full h-[44px] md:h-[36px] rounded-[4px] border bg-white px-3 text-[14px] text-[#1A202C] placeholder:text-[#4A5568]/70 transition-colors',
         $resolvedError
             ? 'border-[#B91C1C] focus:border-[#B91C1C]'
             : 'border-[#D0D7DE] hover:border-[#8C959F] focus:border-[#0070C0]',

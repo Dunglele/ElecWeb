@@ -64,9 +64,12 @@
                             Đơn hàng đã tạo — Đang chờ xác nhận thanh toán
                         @endif
                     </h1>
-                    <p class="mt-1 text-[13px] text-[#4A5568]" data-order-status-text>
-                        Trạng thái đơn: <strong class="ew-mono text-[#1A202C]">{{ $orderStatus }}</strong> · Thanh toán: <strong class="ew-mono text-[#1A202C]">{{ $paymentStatus }}</strong>
-                    </p>
+                    <div class="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-[#4A5568]" data-order-status-text>
+                        <span>Trạng thái đơn:</span>
+                        <x-order-status-badge :status="$order->status" />
+                        <span>· Thanh toán:</span>
+                        <x-order-status-badge :status="$paymentStatus" type="payment" />
+                    </div>
                 </div>
             </div>
 

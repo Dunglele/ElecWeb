@@ -11,7 +11,9 @@
 
 @extends('layouts.storefront', [
     'title' => 'Danh sách Nhà sản xuất A–Z | ElecWeb HUIT',
-    'canonical' => url('/brands'),
+    'canonical' => (is_array($seo ?? null) && ! empty($seo['canonical'])) ? $seo['canonical'] : ($canonical ?? url('/brands')),
+    'seo' => $seo ?? null,
+    'jsonLd' => $jsonLd ?? null,
 ])
 
 @section('content')
@@ -63,7 +65,7 @@
                                     <div class="flex items-start justify-between gap-2">
                                         <div>
                                             <h3 class="text-[15px] font-semibold text-[#004A85]">
-                                                <a href="/search?brand={{ rawurlencode((string) $brand->slug) }}" class="hover:underline">
+                                                <a href="/brands/{{ rawurlencode((string) $brand->slug) }}" class="hover:underline">
                                                     {{ $brand->name }}
                                                 </a>
                                             </h3>
@@ -92,8 +94,8 @@
                                 </div>
 
                                 <div class="mt-3 flex items-center justify-between gap-2 border-t border-[#D0D7DE] pt-2.5 text-[12.5px]">
-                                    <a href="/search?brand={{ rawurlencode((string) $brand->slug) }}" class="font-semibold text-[#0070C0] hover:underline">
-                                        Xem sản phẩm →
+                                    <a href="/brands/{{ rawurlencode((string) $brand->slug) }}" class="font-semibold text-[#0070C0] hover:underline">
+                                        Xem sản phẩm {{ $brand->name }} →
                                     </a>
                                     @if (filled($brand->website_url))
                                         <a href="{{ $brand->website_url }}" target="_blank" rel="noopener noreferrer" class="text-[#4A5568] hover:text-[#004A85] hover:underline">

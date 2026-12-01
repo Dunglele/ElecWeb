@@ -118,53 +118,68 @@ export function initUiControls(root = document) {
         { signal: ac.signal }
     );
 
-    // 6. Interactive PDP Tier Pricing highlight on quantity change
+    // 6. Interactive PDP Tier Pricing highlight & line total (runs immediately on init + on input + on VAT change)
+    const syncBuyBoxTier = (qtyInput) => {
+        const buyBox = qtyInput?.closest?.('[data-pdp-buybox]');
+        if (!buyBox) return;
+
+        const minAttr = Math.max(1, parseInt(qtyInput.min || '1', 10) || 1);
+        const qty = Math.max(minAttr, parseInt(qtyInput.value, 10) || minAttr);
+        const rows = Array.from(buyBox.querySelectorAll('[data-tier-min]'));
+        let matchedRow = rows[0] || null;
+        let highestMin = -1;
+
+        rows.forEach((row) => {
+            const min = parseInt(row.dataset.tierMin || '1', 10);
+            if (qty >= min && min >= highestMin) {
+                highestMin = min;
+                matchedRow = row;
+            }
+        });
+
+        rows.forEach((row) => {
+            const active = row === matchedRow;
+            row.classList.toggle('bg-[#EBF3FA]', active);
+            row.classList.toggle('font-semibold', active);
+            row.classList.toggle('text-[#004A85]', active);
+        });
+
+        const unitPriceEl = buyBox.querySelector('[data-tier-selected-price]');
+        const extTotalEl = buyBox.querySelector('[data-tier-ext-total]');
+        if (matchedRow) {
+            const unitExcl = Number(matchedRow.dataset.tierPriceExcl || 0);
+            const rate = Number(buyBox.dataset.vatRate ?? 0.1);
+            const isIncl = document.documentElement.dataset.vatMode === 'incl';
+            const mult = isIncl ? 1 + rate : 1;
+
+            if (unitPriceEl) {
+                unitPriceEl.dataset.priceExcl = String(unitExcl);
+                unitPriceEl.textContent = `${Math.round(unitExcl * mult).toLocaleString('vi-VN')} ₫`;
+            }
+            if (extTotalEl) {
+                const extExcl = unitExcl * qty;
+                extTotalEl.dataset.priceExcl = String(extExcl);
+                extTotalEl.textContent = `${Math.round(extExcl * mult).toLocaleString('vi-VN')} ₫`;
+            }
+        }
+    };
+
+    const syncAllBuyBoxes = () => {
+        root.querySelectorAll('[data-tier-qty-input]').forEach(syncBuyBoxTier);
+    };
+
+    syncAllBuyBoxes();
+
     root.addEventListener(
         'input',
         (event) => {
             const qtyInput = event.target.closest?.('[data-tier-qty-input]');
-            if (!qtyInput) return;
-
-            const buyBox = qtyInput.closest('[data-pdp-buybox]');
-            if (!buyBox) return;
-
-            const qty = Math.max(1, parseInt(qtyInput.value, 10) || 1);
-            const rows = Array.from(buyBox.querySelectorAll('[data-tier-min]'));
-            let matchedRow = rows[0] || null;
-
-            rows.forEach((row) => {
-                const min = parseInt(row.dataset.tierMin || '1', 10);
-                if (qty >= min) matchedRow = row;
-            });
-
-            rows.forEach((row) => {
-                const active = row === matchedRow;
-                row.classList.toggle('bg-[#EBF3FA]', active);
-                row.classList.toggle('font-semibold', active);
-                row.classList.toggle('text-[#004A85]', active);
-            });
-
-            const unitPriceEl = buyBox.querySelector('[data-tier-selected-price]');
-            const extTotalEl = buyBox.querySelector('[data-tier-ext-total]');
-            if (matchedRow) {
-                const unitExcl = Number(matchedRow.dataset.tierPriceExcl || 0);
-                const rate = Number(buyBox.dataset.vatRate ?? 0.1);
-                const isIncl = document.documentElement.dataset.vatMode === 'incl';
-                const mult = isIncl ? 1 + rate : 1;
-
-                if (unitPriceEl) {
-                    unitPriceEl.dataset.priceExcl = String(unitExcl);
-                    unitPriceEl.textContent = `${Math.round(unitExcl * mult).toLocaleString('vi-VN')} ₫`;
-                }
-                if (extTotalEl) {
-                    const extExcl = unitExcl * qty;
-                    extTotalEl.dataset.priceExcl = String(extExcl);
-                    extTotalEl.textContent = `${Math.round(extExcl * mult).toLocaleString('vi-VN')} ₫`;
-                }
-            }
+            if (qtyInput) syncBuyBoxTier(qtyInput);
         },
         { signal: ac.signal }
     );
+
+    window.addEventListener('elecweb:prefs-changed', syncAllBuyBoxes, { signal: ac.signal });
 
     return () => ac.abort();
 }

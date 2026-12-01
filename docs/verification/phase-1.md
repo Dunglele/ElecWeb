@@ -1,64 +1,37 @@
 # Báo cáo Kiểm chứng Giai đoạn 1 (P1-01..P1-10) — ElecWeb HUIT
 
-- **Ngày thực hiện:** 2026-12-01
-- **Phạm vi:** Hạ tầng Docker MySQL 8.4, `.env.example`/`.gitignore`, tài liệu ADR (`ADR-0001`, `ADR-0002`), toàn bộ schema migrations, core Eloquent models/enums, seeders kỹ thuật, script backup/restore và kiểm thử tự động.
-- **Trạng thái GĐ 1:** **Đang thực hiện / Cần xác minh MySQL 8.4 thực** (toàn bộ mã nguồn, ADR, schema, seeders, script và 14/14 test độc lập đã hoàn tất; phần chạy container MySQL 8.4 thực đang bị chặn vì Docker Desktop daemon trên host chưa chạy).
+- **Ngày cập nhật:** 2026-12-01
+- **Phạm vi:** Hạ tầng container MySQL 8.4, `compose.yaml` + `docker/app/Dockerfile`, `.env.example`/`.gitignore`, tài liệu ADR (`ADR-0001`, `ADR-0002`), 6 schema migrations (45 bảng), core Eloquent models/enums, seeders kỹ thuật, script backup/restore (`umask 077`, atomic rename, pre-restore `gzip -t`) và kiểm thử trên **MySQL 8.4.13 thực**.
+- **Runtime thực tế đã sử dụng:**
+  - **Docker Desktop daemon:** **Không hoạt động** trên host (`Cannot connect to the Docker daemon at unix:///home/qdung/.docker/desktop/docker.sock`); `compose.yaml` đã được xác thực cú pháp & nội suy bằng `docker compose config -q` (Mode 1 & Mode 2 `--profile app`).
+  - **MySQL 8.4 thực (Podman rootless 5.7.0):** Đã khởi chạy container độc lập **`elecweb-huit-mysql`** (`docker.io/library/mysql:8.4`, phiên bản máy chủ **MySQL `8.4.13`** InnoDB `utf8mb4`), persistent volume riêng `elecweb_huit_mysql_data`, cổng loopback `127.0.0.1:3307->3306` + cầu nối mạng `lerd` cho `lerd php` (`elecweb-huit-mysql:3306`), app user riêng `elecweb_app`, không sửa/xóa bất kỳ container `lerd-*` cũ nào.
 
 ---
 
-## 1. Kiểm tra Runtime Host
+## 1. Kiểm tra Runtime Host & Container
 
 | Thành phần | Lệnh kiểm tra | Kết quả thực tế |
 | :--- | :--- | :--- |
-| PHP & Extensions | `php -v && php -m \| grep -iE 'pdo\|mysql\|bcmath\|mbstring\|openssl\|sqlite'` | PHP `8.5.9 (cli)` — có đầy đủ `PDO`, `pdo_mysql`, `mysqli`, `mysqlnd`, `pdo_sqlite`, `bcmath`, `mbstring`, `openssl`, `ctype`, `fileinfo`, `xml`. |
+| PHP & Extensions | `php -v && php -m \| grep -iE 'pdo\|mysql\|bcmath\|mbstring\|openssl\|sqlite'` | PHP `8.5.9 (cli)` (chạy qua `lerd` container `lerd-php85-fpm`) — có `PDO`, `pdo_mysql`, `mysqli`, `mysqlnd`, `pdo_sqlite`, `bcmath`, `mbstring`, `openssl`, `ctype`, `fileinfo`, `xml`. |
 | Composer / Node / npm | `composer --version && node -v && npm -v` | Composer `2.10.2`, Node `v24.23.0`, npm `11.21.3`. |
-| Docker CLI & Compose | `docker --version && docker compose version` | Docker `29.10.1`, Docker Compose `v5.7.1`, context `desktop-linux`. |
-| Docker Daemon | `docker info --format '{{.ServerVersion}}'` | **BLOCKED:** `Cannot connect to the Docker daemon at unix:///home/qdung/.docker/desktop/docker.sock. Is the docker daemon running?` |
-| Local MySQL / Port 3306, 3307 | `which mysql mysqldump; ss -tln \| grep -E ':3306\|:3307'` | Không có `mysql`/`mysqldump` trên host và không có dịch vụ lắng nghe cổng `3306`/`3307`. |
+| Docker CLI / Daemon | `docker compose config -q && docker compose --profile app config -q`; `docker info` | `compose.yaml` hợp lệ cả 2 chế độ; **Docker Desktop daemon chưa bật** (`docker.sock` refused). |
+| Podman MySQL 8.4 | `podman ps --filter name=elecweb-huit-mysql` | `elecweb-huit-mysql Up (healthy) 127.0.0.1:3307->3306/tcp`; TCP OK cả từ host `127.0.0.1:3307` lẫn `lerd-php -> elecweb-huit-mysql:3306`. |
 
 ---
 
-## 2. Kết quả Kiểm chứng Thực tế (Không chứa bí mật/credentials)
+## 2. Kết quả Kiểm chứng Thực tế trên MySQL 8.4.13 (Không chứa bí mật)
 
 | Hạng mục | Lệnh thực tế | Kết quả |
 | :--- | :--- | :--- |
-| Bảo vệ `.env` cục bộ | `git check-ignore -v .env` | **PASS** — `.gitignore:10:.env` (`.env` tạo cục bộ với mật khẩu ngẫu nhiên, quyền `600`, không theo dõi bởi git). |
-| Kiểm tra cú pháp script | `bash -n scripts/db-backup.sh && bash -n scripts/db-restore.sh && bash -n docker/mysql/init/01-create-test-db.sh` | **PASS** — 3/3 script hợp lệ cú pháp Bash. |
-| Xác thực `compose.yaml` | `docker compose config -q && docker compose --profile app config -q` | **PASS** — hợp lệ cho cả Chế độ 1 (host `127.0.0.1:3307`) và Chế độ 2 (`--profile app`, `mysql:3306`). |
-| Automated Tests (SQLite `:memory:`) | `php artisan test` | **PASS** — `14 passed (259 assertions)` trong `3420ms` (không trỏ vào DB dữ liệu chính). |
-| Code Style (Laravel Pint) | `./vendor/bin/pint --test` | **PASS** — đạt chuẩn PSR-12 / Laravel Pint. |
-| Frontend Build (Vite + Tailwind 4) | `npm run build` | **PASS** — Vite v8.2.2 build thành công trong `337ms`. |
-
-### Nội dung kiểm chứng trong 14 PHPUnit Tests
-- `tests/Unit/DomainInvariantsTest.php`:
-  - State machines (`OrderStatus`, `PaymentStatus`, `RfqStatus`, `RmaStatus`), chặn phục hồi đơn `cancelled`/`expired`.
-  - Bất biến kho `InventoryBalance` (`available = on_hand - reserved`, `0 <= reserved <= on_hand`).
-  - Chuẩn hóa MPN, kiểm tra MOQ & `order_multiple`, tính bậc giá `resolveTierPricing()` và tính VAT bằng `bcmath` DECIMAL chính xác.
-- `tests/Feature/SchemaAndSeederVerificationTest.php`:
-  - Xác nhận đủ 45 bảng schema GĐ 1 (Catalog, Parametric, Suppliers/Receipts/Inventory/Reservations/Ledger, Cart/Order/Payment/CouponUsages/PO Credit/Idempotency, Account/HUIT/B2B/NotificationPrefs/BOM/RFQ/RMA/Watchlist/Support/CMS/RBAC/Audit).
-  - Xác nhận `DatabaseSeeder` idempotent (chạy 2 lần liên tiếp): 8 danh mục gốc (16 danh mục con), 8 hãng, 27 linh kiện kỹ thuật, mỗi linh kiện `>= 3` thuộc tính số chuẩn hóa, có bậc giá & tồn kho khớp `stock_ledger`, 4 vai trò RBAC và **0 user admin mặc định hardcode mật khẩu**.
-  - Xác nhận lọc đồng thời `>= 3` bộ lọc số học và sắp xếp số học điện dung (`100 nF` đứng trước `10 µF`).
-  - Xác nhận phạm vi unique (`elecweb_sku` toàn cục, `(brand_id, mpn)` theo hãng, `dispatch_guard_key` chống xuất kho 2 lần, `(scope, key_hash)` idempotency).
-  - Xác nhận `migrate:reset` -> `migrate` sạch không lỗi ràng buộc khóa ngoại.
+| Bảo vệ `.env` cục bộ | `git check-ignore -v .env` | **PASS** — `.gitignore:10:.env` (`.env` tạo cục bộ, quyền `600`, không commit). |
+| Kiểm tra cú pháp script | `bash -n scripts/db-backup.sh scripts/db-restore.sh docker/mysql/init/01-create-test-db.sh` | **PASS** — 3/3 script hợp lệ. |
+| Khởi tạo DB dev lần đầu (`elecweb_huit`) | `php artisan migrate:fresh --seed --no-interaction` | **PASS** — 9/9 migrations + 3/3 seeders (`RbacSeeder`, `CatalogSeeder`, `CatalogMetaSeeder`) chạy sạch trên **MySQL 8.4.13**. Sau bước seed ban đầu này **không** chạy `migrate:fresh` lại trên `elecweb_huit`. |
+| Kiểm thử Schema/CHECK/Seeder trên DB test riêng (`elecweb_huit_testing`) | `./vendor/bin/phpunit -c phpunit.mysql.xml --filter=SchemaAndSeederVerificationTest --testdox` | **PASS** — **10/10 tests (226 assertions, 0 skipped)** trên MySQL 8.4.13 thực, bao gồm kiểm chứng `CHECK` constraint `reserved <= on_hand`, `product_cross_references` không vi phạm MySQL Error 3823, unique `(brand_id, mpn, packaging_type)`, idempotency gắn chủ thể và `migrate:reset -> migrate`. |
+| Backup & Restore thực + Cổng chặn file hỏng | `./scripts/db-backup.sh --target=podman elecweb_huit <file>` -> test file `.sql.gz` hỏng với `./scripts/db-restore.sh` -> `./scripts/db-restore.sh --target=podman <file> elecweb_huit_testing --confirm-restore` | **PASS** — file tạo với quyền `600` (`24,463 bytes`); file `.sql.gz` hỏng bị chặn ngay tại `gzip -t` **trước** khi truyền SQL vào MySQL; khôi phục vào `elecweb_huit_testing` kiểm đếm khớp **MySQL 8.4.13: 27 products, 8 root categories, 8 brands, 4 roles**. |
+| Sửa lỗi SQL / Review đã ghi nhận | - Fix `users` rollback drop index trước `dropColumn`.<br>- Bỏ DB `CHECK` trên cột FK `CASCADE/SET NULL` ở `product_cross_references` (MySQL 8.4 Error 3823) và chuyển guard vào `ProductCrossReference::saving()` có test.<br>- Đổi unique `products` thành `(brand_id, mpn, packaging_type)` cho phép nhiều SKU Cut Tape/Reel cùng MPN.<br>- Sửa `PaymentStatus` cho phép `Failed/Expired/Cancelled -> LateException` (chỉ qua verified callback).<br>- Thêm `docker/app/Dockerfile` (PHP 8.4 + `pdo_mysql`/`bcmath`/`intl`/`mbstring`/`xml`/`zip`/`opcache` + Composer) cho Mode 2. | Tất cả đã sửa và kiểm chứng lại sạch trên cả SQLite và MySQL 8.4.13 thực. |
 
 ---
 
-## 3. Blocker & Phần Chưa Xác Minh trên MySQL 8.4 Thực
+## 3. Phần Chưa Xác Minh / Giới hạn Môi trường
 
-Do **Docker Desktop daemon chưa khởi động** trên máy host, các thao tác sau **chưa được xác minh trực tiếp trên MySQL 8.4 thực**:
-1. `docker compose up -d mysql` và xác nhận container `elecweb-huit-mysql` đạt trạng thái `healthy` qua `127.0.0.1:3307`.
-2. Chạy `php artisan migrate:fresh --seed` trên DB `elecweb_huit` (MySQL 8.4 thực) và chạy `DB_CONNECTION=mysql_testing php artisan test` trên DB test riêng `elecweb_huit_testing` để xác minh thêm các `CHECK` constraints cấp MySQL 8.4.
-3. Chạy vòng lặp backup/restore thực tế (`./scripts/db-backup.sh` -> `./scripts/db-restore.sh <file> elecweb_huit_testing --confirm-restore`).
-
-## 4. Lệnh chạy lại ngay khi bật Docker Desktop
-
-```bash
-cd project/ElecWeb
-docker compose up -d mysql
-docker compose ps
-php artisan migrate:fresh --seed
-DB_CONNECTION=mysql_testing php artisan test
-./scripts/db-backup.sh
-# Sau đó khôi phục thử vào DB test riêng elecweb_huit_testing (không ghi đè elecweb_huit):
-./scripts/db-restore.sh storage/backups/<ten_file_backup>.sql.gz elecweb_huit_testing --confirm-restore
-```
+- **Docker Desktop daemon:** Do Docker Desktop daemon chưa bật trên host, container `elecweb-huit-mysql` được xác minh thực tế bằng **Podman rootless 5.7.0** (cùng image `mysql:8.4`, cùng `my.cnf` và `01-create-test-db.sh`). Chưa chạy trực tiếp `docker compose up -d mysql` hay `docker compose --profile app up -d --build` trên Docker Desktop daemon; khi bật Docker Desktop, chỉ cần chạy lại `docker compose up -d mysql && docker compose ps` để xác nhận parity trên Docker Desktop.

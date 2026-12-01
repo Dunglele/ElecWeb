@@ -1,9 +1,10 @@
 @php
     $cartCount = $cartCount ?? 0;
     $userName = $userName ?? (auth()->check() ? (auth()->user()->name ?? null) : null);
-    $searchQuery = $searchQuery ?? request()->query('q', '');
-    $searchEndpoint = $searchEndpoint ?? '';
-    $prefsEndpoint = $prefsEndpoint ?? '';
+    $rawSearchQuery = $searchQuery ?? request()->query('q', '');
+    $searchQuery = is_scalar($rawSearchQuery) ? (string) $rawSearchQuery : '';
+    $searchEndpoint = $searchEndpoint ?? '/api/search/suggest';
+    $prefsEndpoint = $prefsEndpoint ?? '/preferences';
     $vatMode = $vatMode ?? (request()->cookie('elecweb_vat') === 'incl' ? 'incl' : 'excl');
     $locale = app()->getLocale() === 'en' ? 'en' : 'vi';
 
@@ -42,8 +43,8 @@
         ]],
     ];
 
-    // Header accepts $resolvedNavCategories (array of nav items) separately so it never collides with $rootCategories Eloquent Collection
-    $rawNavCategories = $resolvedNavCategories ?? ($headerCategories ?? null);
+    // Header accepts $navCategories (array of nav items) separately so it never collides with $rootCategories Eloquent Collection
+    $rawNavCategories = $navCategories ?? ($headerCategories ?? null);
     if (is_array($rawNavCategories) && count($rawNavCategories) > 0) {
         $resolvedNavCategories = $rawNavCategories;
     } else {
@@ -63,6 +64,8 @@
     'description' => $description ?? trim($__env->yieldContent('description', __('ui.brand.tagline'))),
     'noindex' => $noindex ?? false,
     'canonical' => $canonical ?? '',
+    'seo' => $seo ?? null,
+    'jsonLd' => $jsonLd ?? null,
     'vatMode' => $vatMode,
 ])
 
@@ -314,7 +317,7 @@
                 <a href="/bom" class="inline-flex h-[42px] items-center px-3 hover:bg-[#003366]">{{ __('ui.nav.bom_tool') }}</a>
                 <a href="/search?sort=newest" class="inline-flex h-[42px] items-center px-3 hover:bg-[#003366]">{{ __('ui.nav.newest') }}</a>
                 <a href="/tools" class="inline-flex h-[42px] items-center px-3 hover:bg-[#003366]">{{ __('ui.nav.tools') }}</a>
-                <a href="/c/uu-dai-huit" class="inline-flex h-[42px] items-center gap-1.5 px-3 text-[#FDE68A] hover:bg-[#003366]">
+                <a href="/support#huit" class="inline-flex h-[42px] items-center gap-1.5 px-3 text-[#FDE68A] hover:bg-[#003366]">
                     <span>{{ __('ui.nav.huit_offers') }}</span>
                 </a>
             </div>
@@ -333,7 +336,7 @@
                 <a href="/bom" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[14px] text-[#1A202C] hover:bg-[#F4F6F9]">{{ __('ui.nav.bom_tool') }}</a>
                 <a href="/search?sort=newest" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[14px] text-[#1A202C] hover:bg-[#F4F6F9]">{{ __('ui.nav.newest') }}</a>
                 <a href="/tools" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[14px] text-[#1A202C] hover:bg-[#F4F6F9]">{{ __('ui.nav.tools') }}</a>
-                <a href="/c/uu-dai-huit" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[14px] font-semibold text-[#B85600] hover:bg-[#FFF7ED]">{{ __('ui.nav.huit_offers') }}</a>
+                <a href="/support#huit" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[14px] font-semibold text-[#B85600] hover:bg-[#FFF7ED]">{{ __('ui.nav.huit_offers') }}</a>
             </div>
 
             <div class="border-t border-[#D0D7DE] pt-3">

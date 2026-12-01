@@ -91,8 +91,9 @@ class StorefrontCatalogTest extends TestCase
         $this->assertSame('165.000 ₫', $parts[0]['price_display']);
         $this->assertSame('/p/stmicroelectronics/STM32F407VGT6/EW-MCU-STM32F407VGT6', $parts[0]['url']);
 
-        // VAT incl unencrypted cookie (matching JS prefs.js & EncryptCookies except) updates price_display (165,000 * 1.10 = 181,500 ₫)
-        $inclResponse = $this->withUnencryptedCookie('elecweb_vat', 'incl')
+        // VAT incl unencrypted cookie (matching JS search.js credentials:'same-origin' & EncryptCookies except) updates price_display (165,000 * 1.10 = 181,500 ₫)
+        $inclResponse = $this->withCredentials()
+            ->withUnencryptedCookie('elecweb_vat', 'incl')
             ->getJson('/api/search/suggest?q=STM32F407VGT6');
         $inclResponse->assertOk();
         $this->assertSame('181.500 ₫', $inclResponse->json('parts.0.price_display'));
@@ -119,7 +120,7 @@ class StorefrontCatalogTest extends TestCase
         $this->assertSame(4, $catQuery->json('categories.0.count'));
 
         // Empty query returns empty arrays safely
-        $this->getJson('/api/search/suggest?q=   ')
+        $this->getJson('/api/search/suggest?q=%20%20%20')
             ->assertOk()
             ->assertExactJson(['parts' => [], 'categories' => [], 'brands' => []]);
     }
@@ -512,5 +513,80 @@ class StorefrontCatalogTest extends TestCase
         $authHome = $this->actingAs($user)->get('/');
         $authHome->assertOk();
         $authHome->assertSee('aria-label="'.__('ui.header.cart').' (1)"', false);
+    }
+
+    public function test_price_sort_uses_authoritative_moq_tier_price_when_base_price_differs_from_tier_price(): void
+    {
+        // Product A: base_price = 500,000, but MOQ=10 tier unit_price = 100 VND (authoritative displayed price = 100)
+        // Product B: base_price = 200,000, MOQ=10 tier unit_price = 2,000 VND (authoritative displayed price = 2,000)
+        // Sorting by base_price would wrongly put B before A; authoritative tier sort MUST put A before B!
+        $capA = Product::where('elecweb_sku', 'EW-CAP-GRM188R71H104KA93D')->firstOrFail();
+        $capB = Product::where('elecweb_sku', 'EW-CAP-GRM21BR61E106KA73L')->firstOrFail();
+
+        $capA->update(['base_price' => '500000.0000', 'moq' => 10]);
+        $capA->priceTiers()->where('min_qty', 10)->update(['unit_price' => '100.0000']);
+
+        $capB->update(['base_price' => '200000.0000', 'moq' => 10]);
+        $capB->priceTiers()->where('min_qty', 10)->update(['unit_price' => '2000.0000']);
+
+        $ascResp = $this->get('/c/passive-components/capacitors?sort=price_asc');
+        $ascResp->assertOk();
+        $ascSkus = collect($ascResp->viewData('products')->items())->pluck('elecweb_sku')->all();
+        $this->assertSame(['EW-CAP-GRM188R71H104KA93D', 'EW-CAP-GRM21BR61E106KA73L'], $ascSkus);
+
+        $descResp = $this->get('/c/passive-components/capacitors?sort=price_desc');
+        $descResp->assertOk();
+        $descSkus = collect($descResp->viewData('products')->items())->pluck('elecweb_sku')->all();
+        $this->assertSame(['EW-CAP-GRM21BR61E106KA73L', 'EW-CAP-GRM188R71H104KA93D'], $descSkus);
+    }
+
+    public function test_inactive_brand_products_are_hidden_from_home_catalog_and_predictive_search(): void
+    {
+        $murata = Brand::where('slug', 'murata')->firstOrFail();
+        $murata->update(['is_active' => false]);
+
+        // Homepage featured products & brands exclude deactivated Murata
+        $homeResp = $this->get('/');
+        $homeResp->assertOk();
+        $featuredBrandIds = $homeResp->viewData('featuredProducts')->pluck('brand_id')->all();
+        $this->assertNotContains($murata->id, $featuredBrandIds);
+
+        // Catalog & category search exclude deactivated Murata
+        $catResp = $this->get('/c/passive-components/capacitors');
+        $catResp->assertOk();
+        $this->assertSame(0, $catResp->viewData('products')->total());
+
+        // Predictive search excludes deactivated Murata parts and brand
+        $suggestResp = $this->getJson('/api/search/suggest?q=GRM188R71H104KA93D');
+        $suggestResp->assertOk();
+        $this->assertSame([], $suggestResp->json('parts'));
+    }
+
+    public function test_facet_counts_apply_other_active_filters_while_excluding_current_facet(): void
+    {
+        // Reserve all stock on Murata's 100nF capacitor so only 1 Murata capacitor remains in stock
+        $cap100 = Product::where('elecweb_sku', 'EW-CAP-GRM188R71H104KA93D')->firstOrFail();
+        $cap100->inventoryBalance()->update(['reserved' => $cap100->inventoryBalance->on_hand]);
+
+        // In /c/passive-components?stock=1:
+        // Vishay has 2 resistors in stock, Murata has 1 capacitor in stock (NOT 2!)
+        $resp = $this->get('/c/passive-components?stock=1&brand=vishay');
+        $resp->assertOk();
+
+        $brands = $resp->viewData('brands');
+        $murataFacet = $brands->firstWhere('slug', 'murata');
+        $vishayFacet = $brands->firstWhere('slug', 'vishay');
+
+        // Brand facet excludes 'brand' itself so Murata shows 1 (in-stock only), Vishay shows 2
+        $this->assertSame(1, (int) $murataFacet->products_count);
+        $this->assertSame(2, (int) $vishayFacet->products_count);
+
+        // Attribute facet 'package_case' applies stock=1 AND brand=vishay -> only Vishay's 0603 & 0805 packages (count 1 each), NOT Murata's
+        $attrFilters = collect($resp->viewData('attributeFilters'));
+        $pkgBox = $attrFilters->firstWhere('code', 'package_case');
+        $this->assertNotNull($pkgBox);
+        $opts = collect($pkgBox['options'])->keyBy('value');
+        $this->assertSame(1, (int) ($opts->get('0603 (1608)')['count'] ?? 0));
+        $this->assertSame(1, (int) ($opts->get('0805 (2012)')['count'] ?? 0));
     }
 }

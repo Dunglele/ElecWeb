@@ -29,7 +29,9 @@
 
 @extends('layouts.storefront', [
     'title' => 'ElecWeb HUIT — Phân phối Linh kiện Điện tử & Kỹ thuật',
-    'canonical' => url('/'),
+    'canonical' => (is_array($seo ?? null) && ! empty($seo['canonical'])) ? $seo['canonical'] : ($canonical ?? url('/')),
+    'seo' => $seo ?? null,
+    'jsonLd' => $jsonLd ?? null,
 ])
 
 @section('content')
@@ -270,7 +272,8 @@
             <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
                 @foreach ($brands as $brand)
                     <a
-                        href="/search?brand={{ rawurlencode((string) $brand->slug) }}"
+                        href="/brands/{{ rawurlencode((string) $brand->slug) }}"
+                        aria-label="Xem sản phẩm hãng {{ $brand->name }}"
                         class="flex min-h-[56px] flex-col items-center justify-center rounded-[4px] border border-[#D0D7DE] bg-[#F4F6F9] px-2.5 py-2 text-center hover:border-[#0070C0] hover:bg-[#EBF3FA] transition-colors"
                     >
                         @if (filled($brand->logo_path))

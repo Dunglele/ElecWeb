@@ -1,5 +1,6 @@
 @php
-    $step = (int) ($step ?? request()->query('step', 1));
+    $rawStep = $step ?? request()->query('step', 1);
+    $step = (is_scalar($rawStep) && is_numeric($rawStep)) ? (int) $rawStep : 1;
     if ($step < 1 || $step > 3) {
         $step = 1;
     }
@@ -76,6 +77,7 @@
             :vat-amount="$vat"
             :shipping="$shipping + $esd"
             :total="$grandTotal"
+            :esd-packaging="$esdPackaging"
         />
     </div>
 
@@ -268,9 +270,12 @@
                         </div>
                     </div>
 
-                    <div class="rounded-[4px] border border-[#D0D7DE] bg-[#F4F6F9] p-3 text-[12.5px] text-[#4A5568] space-y-1">
-                        <p><strong>Xác nhận trước khi đặt hàng:</strong> Máy chủ sẽ kiểm tra tồn kho khả dụng (`on_hand - reserved`), giữ chỗ tồn kho và đóng băng đơn giá/VAT tại thời điểm tạo đơn.</p>
-                        <p>Với VietQR/Cổng thanh toán, đơn hàng chỉ chuyển sang <em>Đã thanh toán</em> sau khi webhook/đối soát hợp lệ từ máy chủ — sinh mã QR chưa phải là đã thu tiền.</p>
+                    <div class="rounded-[4px] border border-[#B45309]/35 bg-[#FEF3C7]/60 p-3 text-[12.5px] text-[#92400E]">
+                        <strong>Chế độ thử nghiệm / Sandbox (nếu chưa cấu hình cổng thật):</strong> Các phương thức thanh toán trực tuyến hiển thị nhãn <span class="ew-mono">[MOCK]</span> khi chạy môi trường mô phỏng và không thực hiện giao dịch ngân hàng thật.
+                    </div>
+
+                    <div class="rounded-[4px] border border-[#D0D7DE] bg-[#F4F6F9] p-3 text-[12.5px] text-[#4A5568]">
+                        Giá và tồn kho được kiểm tra khi đặt hàng. Chuyển khoản được xác nhận sau khi nhận thanh toán.
                     </div>
 
                     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[#D0D7DE] pt-4">
@@ -293,6 +298,7 @@
                 :vat-amount="$vat"
                 :shipping="$shipping + $esd"
                 :total="$grandTotal"
+                :esd-packaging="$esdPackaging"
             />
         </div>
     </div>

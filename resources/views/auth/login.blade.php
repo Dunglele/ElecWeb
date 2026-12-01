@@ -26,8 +26,8 @@
 
     <form method="POST" action="/login" data-submit-lock class="space-y-4">
         @csrf
-        @if (request()->query('redirect'))
-            <input type="hidden" name="redirect" value="{{ request()->query('redirect') }}">
+        @if (is_scalar($redir = request()->query('redirect')) && trim((string) $redir) !== '')
+            <input type="hidden" name="redirect" value="{{ trim((string) $redir) }}">
         @endif
 
         <x-input

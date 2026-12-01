@@ -2,9 +2,13 @@
 
 namespace App\Providers;
 
+use App\Events\ProductStockBecameAvailable;
 use App\Models\Cart;
+use App\Models\Product;
+use App\Services\Account\WatchlistService;
 use App\Services\Catalog\CategoryTreeService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -46,6 +50,14 @@ class AppServiceProvider extends ServiceProvider
 
             if (! array_key_exists('cartCount', $data)) {
                 $view->with('cartCount', $this->resolveActiveCartLineCount());
+            }
+        });
+
+        // Subscribe Watchlist queued restock alerts to Core Inventory's ProductStockBecameAvailable event
+        Event::listen(ProductStockBecameAvailable::class, function (ProductStockBecameAvailable $event): void {
+            $product = Product::with('inventoryBalance')->find($event->productId);
+            if ($product !== null) {
+                app(WatchlistService::class)->dispatchRestockAlertsForProduct($product);
             }
         });
     }

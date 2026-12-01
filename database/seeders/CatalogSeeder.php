@@ -807,12 +807,18 @@ class CatalogSeeder extends Seeder
                 );
             }
 
+            // Manufacturer lookup link — explicitly typed `manufacturer_page` (NEVER falsely labeled as a PDF Datasheet)
+            ProductDocument::where('product_id', $product->id)
+                ->where('doc_type', 'datasheet')
+                ->where('external_url', 'like', '%/search?q=%')
+                ->delete();
+
             ProductDocument::updateOrCreate(
-                ['product_id' => $product->id, 'doc_type' => 'datasheet'],
+                ['product_id' => $product->id, 'doc_type' => 'manufacturer_page'],
                 [
-                    'title' => "Datasheet {$item['mpn']} ({$brand->name})",
+                    'title' => "Trang tra cứu hãng {$item['mpn']} ({$brand->name})",
                     'external_url' => "{$brand->website_url}/search?q=".urlencode($item['mpn']),
-                    'mime_type' => 'application/pdf',
+                    'mime_type' => 'text/html',
                     'sort_order' => 1,
                 ]
             );

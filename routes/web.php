@@ -40,3 +40,20 @@ Route::post('/preferences', [PreferenceController::class, 'update'])->name('stor
 if (app()->environment(['local', 'testing'])) {
     Route::view('/ui-kit', 'ui-kit')->name('dev.ui-kit');
 }
+
+// Phase 5: Compare, BOM Tool, Calculators, Guest Tracking & Support
+require __DIR__.'/tools.php';
+
+// Phase 6: Customer Account Portal (9 menus)
+require __DIR__.'/account.php';
+
+// Phase 7: Admin Backoffice Modules (RBAC-enforced)
+require __DIR__.'/backoffice.php';
+
+// Phase 4: Auth, Cart, Checkout, Payments & Minimal Admin Orders/Inventory (Core Backend)
+if (is_file(__DIR__.'/commerce.php')) {
+    require __DIR__.'/commerce.php';
+}
+if (is_file(__DIR__.'/admin.php')) {
+    require __DIR__.'/admin.php';
+}

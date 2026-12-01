@@ -50,6 +50,7 @@ class CategoryTreeService
         $directCounts = Product::query()
             ->where('is_active', true)
             ->where('lifecycle_status', '!=', 'draft')
+            ->whereHas('brand', static fn ($b) => $b->where('brands.is_active', true))
             ->select('category_id', DB::raw('COUNT(*) as aggregate'))
             ->groupBy('category_id')
             ->pluck('aggregate', 'category_id')
