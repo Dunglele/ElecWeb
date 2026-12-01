@@ -1,0 +1,75 @@
+name: elecweb-huit
+
+services:
+  mysql:
+    image: docker.io/library/mysql:8.4
+    container_name: elecweb-huit-mysql
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-3307}:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env}"
+      MYSQL_DATABASE: "${DB_DATABASE:-elecweb_huit}"
+      MYSQL_USER: "${DB_USERNAME:-elecweb_app}"
+      MYSQL_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in .env}"
+      MYSQL_TEST_DATABASE: "${DB_TEST_DATABASE:-elecweb_huit_testing}"
+      TZ: "${APP_TIMEZONE:-Asia/Ho_Chi_Minh}"
+    volumes:
+      - elecweb_huit_mysql_data:/var/lib/mysql
+      - ./docker/mysql/my.cnf:/etc/mysql/conf.d/elecweb.cnf:ro
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - elecweb_net
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root --silent",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Optional Mode 2: Laravel app running inside the same Compose network
+  # Prerequisite: vendor/ installed (run composer install on host or inside app container).
+  # Start with: docker compose --profile app up -d --build
+  app:
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+    container_name: elecweb-huit-app
+    profiles: ["app"]
+    working_dir: /var/www/html
+    volumes:
+      - ./:/var/www/html
+    environment:
+      APP_ENV: "${APP_ENV:-local}"
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_DATABASE: "${DB_DATABASE:-elecweb_huit}"
+      DB_USERNAME: "${DB_USERNAME:-elecweb_app}"
+      DB_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in .env}"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - elecweb_net
+    command:
+      [
+        "sh",
+        "-lc",
+        "test -f vendor/autoload.php || composer install --no-interaction --prefer-dist; exec php artisan serve --host=0.0.0.0 --port=8000",
+      ]
+    ports:
+      - "127.0.0.1:${APP_DOCKER_PORT:-8000}:8000"
+
+volumes:
+  elecweb_huit_mysql_data:
+    name: elecweb_huit_mysql_data
+
+networks:
+  elecweb_net:
+    name: elecweb_huit_net
+    driver: bridge

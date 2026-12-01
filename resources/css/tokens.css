@@ -1,0 +1,56 @@
+/* ElecWeb HUIT — Design System Tokens (Mouser UK Industrial Standard) */
+:root {
+    /* Brand & Interactive */
+    --color-primary: #004A85;
+    --color-primary-dark: #003366;
+    --color-accent-blue: #0070C0;
+    --color-cta: #008037;
+    --color-cta-hover: #00662C;
+    --color-highlight: #E66E00;
+
+    /* Surfaces & Borders */
+    --color-bg-surface: #FFFFFF;
+    --color-bg-subtle: #F4F6F9;
+    --color-bg-hover: #EBF3FA;
+    --color-border: #D0D7DE;
+    --color-border-strong: #8C959F;
+
+    /* Typography Colors */
+    --color-text-primary: #1A202C;
+    --color-text-secondary: #4A5568;
+
+    /* Semantic Status Colors */
+    --color-stock-in: #157347;
+    --color-stock-in-bg: #E8F5E9;
+    --color-stock-warn: #B45309;
+    --color-stock-warn-bg: #FEF3C7;
+    --color-stock-out: #B91C1C;
+    --color-stock-out-bg: #FEE2E2;
+    --color-rohs: #0F766E;
+    --color-rohs-bg: #CCFBF1;
+    --color-info-bg: #EBF3FA;
+
+    /* Typography Families */
+    --font-sans: 'Inter', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', 'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    /* Layout & Geometry */
+    --container-max: 1440px;
+    --sidebar-account-w: 240px;
+    --sidebar-admin-w: 256px;
+    --sidebar-admin-collapsed-w: 64px;
+    --header-utility-h: 32px;
+    --header-main-h: 68px;
+    --header-nav-h: 42px;
+    --admin-topbar-h: 56px;
+
+    /* Radii */
+    --radius-xs: 2px;
+    --radius-sm: 4px;
+    --radius-md: 6px;
+
+    /* Elevation */
+    --shadow-dropdown: 0 4px 12px rgba(0, 35, 70, 0.12);
+    --shadow-modal: 0 12px 32px rgba(0, 25, 50, 0.22);
+    --backdrop-overlay: rgba(0, 25, 50, 0.45);
+}

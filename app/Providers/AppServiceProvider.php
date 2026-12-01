@@ -2,7 +2,13 @@
 
 namespace App\Providers;
 
+use App\Models\Cart;
+use App\Services\Catalog\CategoryTreeService;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\View\View as BladeView;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -19,6 +25,64 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        View::composer('layouts.storefront', function (BladeView $view): void {
+            $data = $view->getData();
+
+            if (! array_key_exists('searchEndpoint', $data) || $data['searchEndpoint'] === '') {
+                $view->with('searchEndpoint', '/api/search/suggest');
+            }
+
+            if (! array_key_exists('prefsEndpoint', $data) || $data['prefsEndpoint'] === '') {
+                $view->with('prefsEndpoint', '/preferences');
+            }
+
+            if (! array_key_exists('headerCategories', $data) && ! array_key_exists('resolvedNavCategories', $data)) {
+                $navCategories = app(CategoryTreeService::class)->headerNavCategories();
+                if ($navCategories !== []) {
+                    $view->with('headerCategories', $navCategories);
+                    $view->with('navCategories', $navCategories);
+                }
+            }
+
+            if (! array_key_exists('cartCount', $data)) {
+                $view->with('cartCount', $this->resolveActiveCartLineCount());
+            }
+        });
+    }
+
+    private function resolveActiveCartLineCount(): int
+    {
+        if (! Schema::hasTable('carts') || ! Schema::hasTable('cart_items')) {
+            return 0;
+        }
+
+        $cart = null;
+
+        if (Auth::check()) {
+            $cart = Cart::query()
+                ->where('user_id', Auth::id())
+                ->where('status', 'active')
+                ->latest('id')
+                ->first();
+        } else {
+            $request = request();
+            $sessionId = $request->hasSession() ? $request->session()->getId() : null;
+            if (is_string($sessionId) && $sessionId !== '') {
+                $cart = Cart::query()
+                    ->whereNull('user_id')
+                    ->where('session_id', $sessionId)
+                    ->where('status', 'active')
+                    ->latest('id')
+                    ->first();
+            }
+        }
+
+        if ($cart === null) {
+            return 0;
+        }
+
+        return (int) $cart->items()
+            ->where('saved_for_later', false)
+            ->count();
     }
 }

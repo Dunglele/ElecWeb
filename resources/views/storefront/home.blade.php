@@ -1,0 +1,315 @@
+@php
+    $rootCategories = $rootCategories ?? collect();
+    $featuredProducts = $featuredProducts ?? collect();
+    $brands = $brands ?? collect();
+
+    $categoryUrl = function ($cat, $parent = null): string {
+        if ($parent && filled($parent->slug)) {
+            return '/c/' . rawurlencode((string) $parent->slug) . '/' . rawurlencode((string) $cat->slug);
+        }
+        return '/c/' . rawurlencode((string) $cat->slug);
+    };
+
+    $productUrl = function ($product): string {
+        $brandSlug = $product->brand->slug ?? 'generic';
+        return '/p/' . rawurlencode((string) $brandSlug)
+            . '/' . rawurlencode((string) $product->mpn)
+            . '/' . rawurlencode((string) $product->elecweb_sku);
+    };
+
+    $resolveDatasheet = function ($product): ?string {
+        $docs = $product->relationLoaded('documents') ? $product->documents : collect();
+        $ds = $docs->first(fn ($d) => strtolower((string) ($d->doc_type ?? '')) === 'datasheet') ?? $docs->first();
+        if (! $ds) {
+            return null;
+        }
+        return filled($ds->external_url) ? $ds->external_url : (filled($ds->file_path) ? $ds->file_path : null);
+    };
+@endphp
+
+@extends('layouts.storefront', [
+    'title' => 'ElecWeb HUIT — Phân phối Linh kiện Điện tử & Kỹ thuật',
+    'canonical' => url('/'),
+])
+
+@section('content')
+<div class="ew-container py-5 space-y-8">
+    {{-- 1. Compact Technical Hero (70% Banner / 30% Quick Actions) --}}
+    <section class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div class="lg:col-span-8 flex flex-col justify-between rounded-[6px] border border-[#003366] bg-[#003366] p-5 sm:p-7 text-white">
+            <div class="space-y-3">
+                <span class="inline-block rounded-[2px] bg-[#0070C0] px-2.5 py-0.5 text-[11.5px] font-semibold uppercase tracking-wide">
+                    ElecWeb HUIT · Tra cứu chuẩn kỹ thuật
+                </span>
+                <h1 class="text-[22px] leading-[30px] sm:text-[26px] sm:leading-[34px] text-white">
+                    Linh kiện điện tử, bán dẫn &amp; thiết bị kỹ thuật cho Kỹ sư, Doanh nghiệp &amp; Sinh viên HUIT
+                </h1>
+                <p class="max-w-2xl text-[14px] leading-[21px] text-white/85">
+                    Tìm nhanh theo mã linh kiện (MPN), lọc thông số điện tử số học, xem bảng giá bậc thang minh bạch theo chế độ VAT và tải tài liệu Datasheet trực tiếp.
+                </p>
+            </div>
+
+            <div class="mt-5 flex flex-wrap items-center gap-2.5">
+                <x-button href="/search" variant="cta" size="lg">
+                    <x-icon name="search" size="16" />
+                    Tra cứu linh kiện ngay
+                </x-button>
+                <x-button href="/brands" variant="outline" size="lg" class="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:border-white/50">
+                    Danh mục Nhà sản xuất A–Z
+                </x-button>
+            </div>
+        </div>
+
+        <aside class="lg:col-span-4 rounded-[6px] border border-[#D0D7DE] bg-white p-4 flex flex-col justify-between">
+            <div>
+                <h2 class="text-[15px] font-semibold text-[#004A85] border-b border-[#D0D7DE] pb-2">
+                    Thao tác nhanh
+                </h2>
+                <ul class="mt-2.5 divide-y divide-[#D0D7DE]">
+                    <li>
+                        <a href="/bom" class="flex min-h-[44px] items-center justify-between gap-2 py-2 text-[13.5px] font-medium text-[#1A202C] hover:text-[#004A85]">
+                            <span class="flex items-center gap-2"><x-icon name="bom" size="16" class="text-[#E66E00]" />Nhập danh sách BOM (CSV/XLSX)</span>
+                            <x-icon name="chevron-right" size="15" class="text-[#8C959F]" />
+                        </a>
+                    </li>
+                    <li>
+                        <a href="/track-order" class="flex min-h-[44px] items-center justify-between gap-2 py-2 text-[13.5px] font-medium text-[#1A202C] hover:text-[#004A85]">
+                            <span class="flex items-center gap-2"><x-icon name="truck" size="16" class="text-[#004A85]" />Tra cứu trạng thái đơn hàng</span>
+                            <x-icon name="chevron-right" size="15" class="text-[#8C959F]" />
+                        </a>
+                    </li>
+                    <li>
+                        <a href="/register" class="flex min-h-[44px] items-center justify-between gap-2 py-2 text-[13.5px] font-medium text-[#1A202C] hover:text-[#004A85]">
+                            <span class="flex items-center gap-2"><x-icon name="user" size="16" class="text-[#0070C0]" />Đăng ký tài khoản Sinh viên / Lab HUIT</span>
+                            <x-icon name="chevron-right" size="15" class="text-[#8C959F]" />
+                        </a>
+                    </li>
+                    <li>
+                        <a href="/support" class="flex min-h-[44px] items-center justify-between gap-2 py-2 text-[13.5px] font-medium text-[#1A202C] hover:text-[#004A85]">
+                            <span class="flex items-center gap-2"><x-icon name="file-text" size="16" class="text-[#0F766E]" />Hỗ trợ kỹ thuật &amp; Hóa đơn VAT B2B</span>
+                            <x-icon name="chevron-right" size="15" class="text-[#8C959F]" />
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </aside>
+    </section>
+
+    {{-- 2. 8 Root Categories Grid (4 cols Desktop / 2 cols Mobile) --}}
+    <section class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-[#003366]">Danh mục Linh kiện Chính</h2>
+            <a href="/search" class="text-[13px] font-semibold text-[#0070C0] hover:underline">
+                Xem toàn bộ sản phẩm →
+            </a>
+        </div>
+
+        @if ($rootCategories->isEmpty())
+            <x-empty-state
+                icon="layers"
+                title="Chưa có dữ liệu danh mục"
+                description="Danh mục linh kiện sẽ hiển thị ngay khi dữ liệu catalog được nạp."
+            />
+        @else
+            <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                @foreach ($rootCategories as $root)
+                    @php
+                        $children = $root->relationLoaded('children') ? $root->children : collect();
+                    @endphp
+                    <article class="flex flex-col justify-between rounded-[6px] border border-[#D0D7DE] bg-white p-3.5 hover:border-[#0070C0] transition-colors">
+                        <div>
+                            <div class="flex items-start justify-between gap-2">
+                                <h3 class="text-[14.5px] leading-[20px] font-semibold text-[#004A85]">
+                                    <a href="{{ $categoryUrl($root) }}" class="hover:underline">
+                                        {{ $root->name }}
+                                    </a>
+                                </h3>
+                                @if (isset($root->products_count))
+                                    <span class="ew-mono shrink-0 rounded-[2px] bg-[#F4F6F9] px-1.5 py-0.5 text-[11px] text-[#4A5568]">
+                                        {{ number_format((int) $root->products_count) }}
+                                    </span>
+                                @endif
+                            </div>
+
+                            @if (filled($root->description))
+                                <p class="mt-1 hidden sm:block text-[12.5px] leading-[17px] text-[#4A5568] line-clamp-2">
+                                    {{ $root->description }}
+                                </p>
+                            @endif
+
+                            @if ($children->isNotEmpty())
+                                <ul class="mt-2.5 space-y-1 border-t border-[#D0D7DE]/70 pt-2 text-[12.5px]">
+                                    @foreach ($children->take(4) as $child)
+                                        <li>
+                                            <a href="{{ $categoryUrl($child, $root) }}" class="text-[#1A202C] hover:text-[#0070C0] hover:underline">
+                                                {{ $child->name }}
+                                            </a>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            @endif
+                        </div>
+
+                        <div class="mt-3 pt-2 border-t border-[#D0D7DE]/60">
+                            <a href="{{ $categoryUrl($root) }}" class="text-[12px] font-semibold text-[#0070C0] hover:underline">
+                                Lọc thông số →
+                            </a>
+                        </div>
+                    </article>
+                @endforeach
+            </div>
+        @endif
+    </section>
+
+    {{-- 3. Featured / Newest Products (4 cols Desktop) --}}
+    <section class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-[#003366]">Sản phẩm nổi bật &amp; Linh kiện mới</h2>
+            <a href="/search?sort=newest" class="text-[13px] font-semibold text-[#0070C0] hover:underline">
+                Xem sản phẩm mới nhất →
+            </a>
+        </div>
+
+        @if ($featuredProducts->isEmpty())
+            <x-empty-state
+                icon="cpu"
+                title="Chưa có sản phẩm nổi bật"
+                description="Danh sách linh kiện nổi bật sẽ xuất hiện khi dữ liệu sản phẩm được cập nhật."
+            />
+        @else
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                @foreach ($featuredProducts as $product)
+                    @php
+                        $pUrl = $productUrl($product);
+                        $img = filled($product->image_path) ? $product->image_path : '/images/component-placeholder.svg';
+                        $avail = (int) ($product->inventoryBalance->available ?? 0);
+                        $stockVar = $avail > 50 ? 'in-stock' : ($avail > 0 ? 'warn' : 'out-of-stock');
+                        $tiers = $product->relationLoaded('priceTiers') ? $product->priceTiers : collect();
+                        $unitPriceExcl = (float) ($tiers->first()->unit_price ?? $product->base_price ?? 0);
+                        $vatRate = (float) ($product->vat_rate ?? 0.1);
+                        $dsUrl = $resolveDatasheet($product);
+                    @endphp
+                    <article class="flex flex-col justify-between rounded-[6px] border border-[#D0D7DE] bg-white p-3.5 hover:border-[#0070C0] transition-colors">
+                        <div class="space-y-2.5">
+                            <a href="{{ $pUrl }}" class="flex h-[132px] items-center justify-center rounded-[4px] border border-[#D0D7DE]/70 bg-white p-2">
+                                <img
+                                    src="{{ $img }}"
+                                    alt="{{ $product->mpn }}"
+                                    width="180"
+                                    height="120"
+                                    loading="lazy"
+                                    class="max-h-[116px] w-auto object-contain"
+                                >
+                            </a>
+
+                            <div>
+                                <div class="text-[12px] text-[#4A5568] truncate">{{ $product->brand->name ?? '—' }}</div>
+                                <h3 class="mt-0.5 text-[14px] leading-[19px]">
+                                    <a href="{{ $pUrl }}" class="ew-mono font-bold text-[#0070C0] hover:underline break-all">
+                                        {{ $product->mpn }}
+                                    </a>
+                                </h3>
+                                <p class="mt-1 text-[12.5px] leading-[18px] text-[#1A202C] line-clamp-2">
+                                    {{ $product->short_description ?: $product->name }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="mt-3 space-y-2.5 border-t border-[#D0D7DE] pt-2.5">
+                            <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                <x-badge :variant="$stockVar">
+                                    {{ $avail > 0 ? number_format($avail) . ' Còn hàng' : 'Hết hàng' }}
+                                </x-badge>
+                                @if ($product->is_new)
+                                    <x-badge variant="new">Mới</x-badge>
+                                @endif
+                            </div>
+
+                            <div class="flex items-center justify-between gap-2">
+                                <x-price :amount-excl="$unitPriceExcl" :vat-rate="$vatRate" show-vat-label class="text-[14px] font-bold text-[#1A202C]" />
+                            </div>
+
+                            <div class="flex items-center justify-between gap-2">
+                                <x-button :href="$pUrl" variant="primary" size="sm" class="flex-1">
+                                    Xem chi tiết
+                                </x-button>
+                                @if ($dsUrl)
+                                    <a
+                                        href="{{ $dsUrl }}"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label="Datasheet PDF {{ $product->mpn }}"
+                                        class="inline-flex h-[30px] items-center gap-1 rounded-[4px] border border-[#D0D7DE] px-2 text-[12px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]/40"
+                                    >
+                                        <x-icon name="pdf" size="14" />
+                                        <span>PDF</span>
+                                    </a>
+                                @else
+                                    <span class="text-[11.5px] text-[#4A5568]">Chưa có PDF</span>
+                                @endif
+                            </div>
+                        </div>
+                    </article>
+                @endforeach
+            </div>
+        @endif
+    </section>
+
+    {{-- 4. Featured Manufacturers Strip --}}
+    <section class="rounded-[6px] border border-[#D0D7DE] bg-white p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-[#003366]">Nhà sản xuất trong danh mục</h2>
+            <a href="/brands" class="text-[13px] font-semibold text-[#0070C0] hover:underline">
+                Danh mục hãng A–Z →
+            </a>
+        </div>
+
+        @if ($brands->isEmpty())
+            <p class="text-[13px] text-[#4A5568]">Chưa có dữ liệu nhà sản xuất.</p>
+        @else
+            <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
+                @foreach ($brands as $brand)
+                    <a
+                        href="/search?brand={{ rawurlencode((string) $brand->slug) }}"
+                        class="flex min-h-[56px] flex-col items-center justify-center rounded-[4px] border border-[#D0D7DE] bg-[#F4F6F9] px-2.5 py-2 text-center hover:border-[#0070C0] hover:bg-[#EBF3FA] transition-colors"
+                    >
+                        @if (filled($brand->logo_path))
+                            <img src="{{ $brand->logo_path }}" alt="{{ $brand->name }}" width="96" height="28" loading="lazy" class="max-h-[28px] w-auto object-contain">
+                        @else
+                            <span class="ew-mono text-[11px] font-bold text-[#004A85]">{{ $brand->code }}</span>
+                            <span class="mt-0.5 text-[12px] font-semibold text-[#1A202C] line-clamp-1">{{ $brand->name }}</span>
+                        @endif
+                    </a>
+                @endforeach
+            </div>
+        @endif
+    </section>
+
+    {{-- 5. Engineering Tools Block --}}
+    <section class="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <a href="/bom" class="rounded-[6px] border border-[#D0D7DE] bg-white p-4 hover:border-[#0070C0] transition-colors">
+            <div class="flex items-center gap-2 text-[#E66E00]">
+                <x-icon name="bom" size="20" />
+                <h3 class="text-[#003366]">Công cụ BOM</h3>
+            </div>
+            <p class="mt-1.5 text-[13px] text-[#4A5568]">Tải lên danh sách linh kiện CSV/XLSX để đối khớp mã MPN và tính số lượng theo số mạch.</p>
+        </a>
+
+        <a href="/tools" class="rounded-[6px] border border-[#D0D7DE] bg-white p-4 hover:border-[#0070C0] transition-colors">
+            <div class="flex items-center gap-2 text-[#004A85]">
+                <x-icon name="cpu" size="20" />
+                <h3 class="text-[#003366]">Bộ tính toán Kỹ thuật</h3>
+            </div>
+            <p class="mt-1.5 text-[13px] text-[#4A5568]">Tra vòng màu điện trở, tính điện trở hạn dòng LED, cầu phân áp và quy đổi đơn vị tụ điện.</p>
+        </a>
+
+        <a href="/support" class="rounded-[6px] border border-[#D0D7DE] bg-white p-4 hover:border-[#0070C0] transition-colors">
+            <div class="flex items-center gap-2 text-[#0F766E]">
+                <x-icon name="shield" size="20" />
+                <h3 class="text-[#003366]">Hỗ trợ Kỹ thuật &amp; ESD</h3>
+            </div>
+            <p class="mt-1.5 text-[13px] text-[#4A5568]">Hướng dẫn đặt hàng, quy chuẩn đóng gói chống tĩnh điện ESD và chính sách hóa đơn VAT.</p>
+        </a>
+    </section>
+</div>
+@endsection
