@@ -7,6 +7,7 @@ import { initUiControls } from './modules/ui-controls.js';
 import { initCatalog } from './modules/catalog.js';
 import { initAuthCheckout } from './modules/auth-checkout.js';
 import { initTools } from './modules/tools.js';
+import { initCarousel } from './modules/carousel.js';
 
 const mountedCleanups = new WeakMap();
 
@@ -36,6 +37,7 @@ function initAll(root = document) {
         initCatalog(root),
         initAuthCheckout(root),
         initTools(root),
+        initCarousel(root),
     ];
 
     mountedCleanups.set(root, cleanups);

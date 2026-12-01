@@ -13,6 +13,7 @@ use App\Models\ProductDocument;
 use App\Models\ProductPriceTier;
 use App\Models\User;
 use App\Services\Catalog\CatalogQueryService;
+use App\Services\Catalog\EngineeringUnitNormalizer;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,7 @@ class ProductAdminService
         private readonly CatalogQueryService $catalogQuery,
         private readonly AuditLogger $auditLogger,
         private readonly ProductSpreadsheetCodec $spreadsheetCodec,
+        private readonly EngineeringUnitNormalizer $unitNormalizer,
     ) {}
 
     /**
@@ -141,10 +143,13 @@ class ProductAdminService
                         continue;
                     }
                     $valNumeric = null;
-                    if (isset($valData['value_numeric']) && is_numeric($valData['value_numeric'])) {
-                        $valNumeric = (string) $valData['value_numeric'];
-                    } elseif (in_array($attr->data_type, ['numeric', 'range'], true) && preg_match('/^-?\d+(?:\.\d+)?/', $valText, $m)) {
-                        $valNumeric = $m[0];
+                    if (in_array($attr->data_type, ['numeric', 'range'], true)) {
+                        $rawNumericInput = isset($valData['value_numeric']) && trim((string) $valData['value_numeric']) !== ''
+                            ? (string) $valData['value_numeric']
+                            : $valText;
+                        $valNumeric = $this->unitNormalizer->normalize($rawNumericInput, $attr->base_unit, $attr->unit);
+                    } elseif (isset($valData['value_numeric']) && trim((string) $valData['value_numeric']) !== '') {
+                        $valNumeric = $this->unitNormalizer->normalize((string) $valData['value_numeric'], $attr->base_unit, $attr->unit);
                     }
 
                     ProductAttributeValue::updateOrCreate(
@@ -435,6 +440,17 @@ class ProductAdminService
             }
 
             $existing = Product::where('elecweb_sku', $sku)->first();
+            if ($existing !== null && ! $actor->hasPermission('products.update')) {
+                $errors[] = "Dòng {$rowNum}: không có quyền cập nhật SKU đã tồn tại '{$sku}' (yêu cầu quyền products.update).";
+
+                continue;
+            }
+            if ($existing === null && ! $actor->hasPermission('products.create')) {
+                $errors[] = "Dòng {$rowNum}: không có quyền tạo mới SKU '{$sku}' (yêu cầu quyền products.create).";
+
+                continue;
+            }
+
             $this->saveProduct([
                 'elecweb_sku' => $sku,
                 'mpn' => $mpn,

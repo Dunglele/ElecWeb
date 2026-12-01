@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Enums\RfqStatus;
 use App\Enums\RmaStatus;
+use App\Mail\RfqQuotationMail;
 use App\Models\Attribute;
 use App\Models\AuditLog;
 use App\Models\Brand;
@@ -15,8 +17,10 @@ use App\Models\CouponUsage;
 use App\Models\CreditAccount;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Payment;
 use App\Models\Permission;
 use App\Models\Product;
+use App\Models\ProductAttributeValue;
 use App\Models\ProductCrossReference;
 use App\Models\Rfq;
 use App\Models\RfqItem;
@@ -27,10 +31,13 @@ use App\Models\StockLedger;
 use App\Models\User;
 use App\Models\UserVerification;
 use App\Services\Backoffice\ProductSpreadsheetCodec;
+use App\Services\Settings\RuntimeSettings;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -203,7 +210,7 @@ class BackofficeModulesTest extends TestCase
         $this->actingAs($catalogMgr)->post("/admin/products/{$created->id}/cross-references", [
             'related_product_id' => $created->id,
             'relation_type' => 'direct_replacement',
-        ])->assertRedirect("/admin/products/{$created->id}/edit')->assertSessionHasErrors('cross_reference");
+        ])->assertRedirect("/admin/products/{$created->id}/edit")->assertSessionHasErrors('cross_reference');
         $this->assertSame(0, ProductCrossReference::where('product_id', $created->id)->count());
 
         $this->actingAs($catalogMgr)->post("/admin/products/{$created->id}/cross-references", [
@@ -302,6 +309,144 @@ class BackofficeModulesTest extends TestCase
         $export->assertOk();
         $this->assertStringContainsString('EW-XLSX-TEST-01', (string) $export->getContent());
         $this->assertStringContainsString('price_tiers', (string) $export->getContent());
+    }
+
+    public function test_import_enforces_per_row_update_permission_and_si_unit_normalization(): void
+    {
+        $catalogMgr = $this->makeAdmin('catalog_inventory_manager');
+        $brand = Brand::where('slug', 'stmicroelectronics')->firstOrFail();
+        $mcuCategory = Category::where('slug', 'microcontrollers')->firstOrFail();
+        $capCategory = Category::where('slug', 'capacitors')->firstOrFail();
+        $clockAttr = Attribute::where('code', 'clock_frequency')->firstOrFail();
+        $capAttr = Attribute::where('code', 'capacitance')->firstOrFail();
+
+        // 1. Role with ONLY `products.create` (NO `products.update`) MUST NOT overwrite existing SKU via import!
+        $createOnlyRole = Role::create([
+            'name' => 'catalog_creator_only',
+            'display_name' => 'Creator Only',
+            'is_system' => false,
+        ]);
+        $createOnlyRole->permissions()->sync([
+            Permission::where('name', 'products.create')->firstOrFail()->id,
+        ]);
+        $creatorUser = User::factory()->create(['is_active' => true]);
+        $creatorUser->roles()->attach($createOnlyRole->id);
+
+        $existing = Product::where('elecweb_sku', 'EW-MCU-STM32F407VGT6')->firstOrFail();
+        $originalPrice = (string) $existing->base_price;
+
+        $csv = implode("\n", [
+            'elecweb_sku,mpn,name,brand_slug,category_slug,base_price',
+            'EW-MCU-STM32F407VGT6,STM32F407VGT6,Hacked Existing,stmicroelectronics,microcontrollers,1',
+            'EW-CREATE-ONLY-NEW1,STM32L051K8U6,Allowed New SKU,stmicroelectronics,microcontrollers,35000',
+        ]);
+        $upload = UploadedFile::fake()->createWithContent('rbac_import.csv', $csv);
+
+        $this->actingAs($creatorUser)
+            ->post('/admin/products/import', ['file' => $upload])
+            ->assertRedirect('/admin/products')
+            ->assertSessionHasErrors('file');
+
+        $this->assertSame($originalPrice, (string) $existing->fresh()->base_price, 'Existing SKU MUST NOT be overwritten without products.update permission.');
+        $this->assertTrue(Product::where('elecweb_sku', 'EW-CREATE-ONLY-NEW1')->exists(), 'New SKU should still be created with products.create permission.');
+
+        // 2. SI Unit Normalization: 72MHz -> 72000000 Hz, 100nF (0.0000001 F) < 10uF (0.00001 F)
+        $this->actingAs($catalogMgr)->post('/admin/products', [
+            'mpn' => 'STM32F103-72MHZ-TEST',
+            'elecweb_sku' => 'EW-UNIT-72MHZ',
+            'name' => 'MCU 72MHz Normalization Test',
+            'brand_id' => $brand->id,
+            'category_id' => $mcuCategory->id,
+            'lifecycle_status' => 'active',
+            'moq' => 1,
+            'order_multiple' => 1,
+            'base_price' => '42000',
+            'attributes' => [
+                $clockAttr->id => ['value_text' => '72MHz'],
+            ],
+        ])->assertRedirect();
+
+        $mcu72 = Product::where('elecweb_sku', 'EW-UNIT-72MHZ')->firstOrFail();
+        $clockVal = ProductAttributeValue::where('product_id', $mcu72->id)->where('attribute_id', $clockAttr->id)->firstOrFail();
+        $this->assertSame(0, bccomp((string) $clockVal->value_numeric, '72000000', 6), '72MHz MUST normalize to 72000000 Hz.');
+
+        $this->actingAs($catalogMgr)->post('/admin/products', [
+            'mpn' => 'CAP-100NF-UNIT',
+            'elecweb_sku' => 'EW-UNIT-100NF',
+            'name' => 'Tụ gốm 100nF Test',
+            'brand_id' => $brand->id,
+            'category_id' => $capCategory->id,
+            'lifecycle_status' => 'active',
+            'moq' => 10,
+            'order_multiple' => 10,
+            'base_price' => '250',
+            'attributes' => [
+                $capAttr->id => ['value_text' => '100nF'],
+            ],
+        ])->assertRedirect();
+
+        $this->actingAs($catalogMgr)->post('/admin/products', [
+            'mpn' => 'CAP-10UF-UNIT',
+            'elecweb_sku' => 'EW-UNIT-10UF',
+            'name' => 'Tụ gốm 10uF Test',
+            'brand_id' => $brand->id,
+            'category_id' => $capCategory->id,
+            'lifecycle_status' => 'active',
+            'moq' => 10,
+            'order_multiple' => 10,
+            'base_price' => '500',
+            'attributes' => [
+                $capAttr->id => ['value_text' => '10uF'],
+            ],
+        ])->assertRedirect();
+
+        $cap100n = Product::where('elecweb_sku', 'EW-UNIT-100NF')->firstOrFail();
+        $cap10u = Product::where('elecweb_sku', 'EW-UNIT-10UF')->firstOrFail();
+        $val100n = (string) ProductAttributeValue::where('product_id', $cap100n->id)->where('attribute_id', $capAttr->id)->value('value_numeric');
+        $val10u = (string) ProductAttributeValue::where('product_id', $cap10u->id)->where('attribute_id', $capAttr->id)->value('value_numeric');
+
+        $this->assertSame(0, bccomp($val100n, '0.0000001', 12));
+        $this->assertSame(0, bccomp($val10u, '0.00001', 12));
+        $this->assertLessThan(0, bccomp($val100n, $val10u, 12), '100nF normalized value MUST be strictly less than 10uF.');
+
+        // Verify shared Catalog filter accepts SI unit query `?min[capacitance]=1uF` (matches 10uF, excludes 100nF!)
+        $filteredResp = $this->get('/search?q=CAP-&min[capacitance]=1uF');
+        $filteredResp->assertOk();
+        $filteredResp->assertSee('CAP-10UF-UNIT');
+        $filteredResp->assertDontSee('CAP-100NF-UNIT');
+
+        // 3. Unknown unit ('72Widgets') and overflow ('999999999999999GHz') MUST be rejected cleanly!
+        $this->actingAs($catalogMgr)->post('/admin/products', [
+            'mpn' => 'BAD-UNIT-MPN',
+            'elecweb_sku' => 'EW-BAD-UNIT',
+            'name' => 'Bad Unit Product',
+            'brand_id' => $brand->id,
+            'category_id' => $mcuCategory->id,
+            'lifecycle_status' => 'active',
+            'moq' => 1,
+            'order_multiple' => 1,
+            'base_price' => '10000',
+            'attributes' => [
+                $clockAttr->id => ['value_text' => '72Widgets'],
+            ],
+        ])->assertSessionHasErrors('attributes');
+        $this->assertFalse(Product::where('elecweb_sku', 'EW-BAD-UNIT')->exists());
+
+        $this->actingAs($catalogMgr)->post('/admin/products', [
+            'mpn' => 'OVERFLOW-UNIT-MPN',
+            'elecweb_sku' => 'EW-OVERFLOW-UNIT',
+            'name' => 'Overflow Unit Product',
+            'brand_id' => $brand->id,
+            'category_id' => $mcuCategory->id,
+            'lifecycle_status' => 'active',
+            'moq' => 1,
+            'order_multiple' => 1,
+            'base_price' => '10000',
+            'attributes' => [
+                $clockAttr->id => ['value_text' => '999999999999999GHz'],
+            ],
+        ])->assertSessionHasErrors('attributes');
+        $this->assertFalse(Product::where('elecweb_sku', 'EW-OVERFLOW-UNIT')->exists());
     }
 
     public function test_taxonomy_update_reparent_cycle_schema_sync_safe_delete_and_promo_cms_crud(): void
@@ -423,7 +568,7 @@ class BackofficeModulesTest extends TestCase
         $order = Order::create([
             'order_code' => 'DH20261201-CPN1',
             'user_id' => $buyer->id,
-            'status' => OrderStatus::Paid,
+            'status' => OrderStatus::Delivered,
             'payment_status' => 'paid',
             'payment_method' => 'vietqr',
             'shipping_method' => 'huit_pickup',
@@ -442,7 +587,7 @@ class BackofficeModulesTest extends TestCase
             'coupon_id' => $coupon->id,
             'user_id' => $buyer->id,
             'order_id' => $order->id,
-            'discount_amount' => '20000.00',
+            'discount_applied' => '20000.00',
             'used_at' => now(),
         ]);
         $this->actingAs($superAdmin)->delete("/admin/promotions/{$coupon->id}")->assertRedirect('/admin/promotions');
@@ -547,14 +692,31 @@ class BackofficeModulesTest extends TestCase
         $this->assertTrue(AuditLog::where('action', 'staff.roles_assigned')->exists());
     }
 
-    public function test_rfq_quoting_rma_idempotent_restock_and_huit_b2b_verification_approval(): void
+    public function test_rfq_per_item_pdf_mail_rma_explicit_transitions_work_records_and_b2b_verification(): void
     {
+        Mail::fake();
         $csStaff = $this->makeAdmin('order_cs_staff');
         $customer = User::factory()->create(['account_type' => 'b2b']);
+        $products = Product::with('inventoryBalance')->where('is_active', true)->take(2)->get();
         $product = Product::with('inventoryBalance')->where('elecweb_sku', 'EW-MCU-STM32F407VGT6')->firstOrFail();
+        $secondProduct = $products->first(fn (Product $p): bool => $p->id !== $product->id) ?? $product;
         $initialOnHand = (int) $product->inventoryBalance->on_hand;
 
-        // 1. Admin quotes an RFQ
+        // 1. Multi-line RFQ: foreign item ID rejected; per-item quoted_unit_price computes authoritative BCMath total + sends real PDF Mail!
+        $otherRfq = Rfq::create([
+            'rfq_code' => 'RFQ-FOREIGN-001',
+            'user_id' => $customer->id,
+            'status' => RfqStatus::Submitted,
+            'currency' => 'VND',
+            'contact_email' => $customer->email,
+        ]);
+        $foreignItem = RfqItem::create([
+            'rfq_id' => $otherRfq->id,
+            'product_id' => $product->id,
+            'requested_mpn' => $product->mpn,
+            'requested_qty' => 1,
+        ]);
+
         $rfq = Rfq::create([
             'rfq_code' => 'RFQ-ADM-001',
             'user_id' => $customer->id,
@@ -562,24 +724,57 @@ class BackofficeModulesTest extends TestCase
             'currency' => 'VND',
             'contact_email' => $customer->email,
         ]);
-        RfqItem::create([
+        $rfqItem1 = RfqItem::create([
             'rfq_id' => $rfq->id,
             'product_id' => $product->id,
             'requested_mpn' => $product->mpn,
             'requested_qty' => 10,
         ]);
+        $rfqItem2 = RfqItem::create([
+            'rfq_id' => $rfq->id,
+            'product_id' => $secondProduct->id,
+            'requested_mpn' => $secondProduct->mpn,
+            'requested_qty' => 5,
+        ]);
 
+        // Foreign item ID MUST be rejected!
         $this->actingAs($csStaff)->post("/admin/quotes/{$rfq->id}/quote", [
-            'quoted_total' => '1450000',
+            'items' => [
+                $rfqItem1->id => '145000',
+                $foreignItem->id => '50000',
+            ],
             'valid_until' => now()->addDays(10)->format('Y-m-d'),
-        ])->assertRedirect('/admin/quotes');
+        ])->assertRedirect('/admin/quotes')->assertSessionHasErrors('rfq');
+        $this->assertSame(RfqStatus::Submitted, $rfq->fresh()->status);
+
+        // Valid per-item prices: 10 * 145000 + 5 * 20000 = 1,550,000.00
+        $this->actingAs($csStaff)->post("/admin/quotes/{$rfq->id}/quote", [
+            'items' => [
+                $rfqItem1->id => '145000',
+                $rfqItem2->id => '20000',
+            ],
+            'valid_until' => now()->addDays(10)->format('Y-m-d'),
+            'admin_notes' => 'Áp dụng giá ưu đãi Lab HUIT.',
+        ])->assertRedirect('/admin/quotes')->assertSessionHas('status');
 
         $rfq->refresh();
         $this->assertSame(RfqStatus::Quoted, $rfq->status);
-        $this->assertSame('1450000.00', (string) $rfq->quoted_total);
-        $this->assertSame('145000.0000', (string) $rfq->items()->first()->quoted_unit_price);
+        $this->assertSame('1550000.00', (string) $rfq->quoted_total);
+        $this->assertSame('145000.0000', (string) $rfqItem1->fresh()->quoted_unit_price);
+        $this->assertSame('20000.0000', (string) $rfqItem2->fresh()->quoted_unit_price);
 
-        // 2. Admin resolves RMA with restock=1 -> increments on_hand ONCE via Core InventoryService idempotent ledger
+        Mail::assertSent(RfqQuotationMail::class, static function (RfqQuotationMail $mail) use ($customer, $rfq): bool {
+            return $mail->hasTo($customer->email)
+                && $mail->rfq->id === $rfq->id
+                && str_starts_with($mail->pdfBinary, '%PDF-');
+        });
+
+        // Direct Admin PDF endpoint returns genuine PDF binary
+        $pdfResp = $this->actingAs($csStaff)->get("/admin/quotes/{$rfq->id}/pdf");
+        $pdfResp->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', (string) $pdfResp->getContent());
+
+        // 2. RMA Explicit State Machine (NO auto-jumping from submitted!) + Financial Work Record + Idempotent Restock
         $order = Order::create([
             'order_code' => 'DH20261201-ADMRMA',
             'user_id' => $customer->id,
@@ -590,12 +785,12 @@ class BackofficeModulesTest extends TestCase
             'currency' => 'VND',
             'vat_mode' => 'excl_vat',
             'vat_rate' => '0.1000',
-            'subtotal_amount' => '330000.00',
+            'subtotal_amount' => '495000.00',
             'discount_amount' => '0.00',
-            'vat_amount' => '33000.00',
+            'vat_amount' => '49500.00',
             'shipping_fee' => '0.00',
             'esd_packaging_fee' => '0.00',
-            'grand_total' => '363000.00',
+            'grand_total' => '544500.00',
             'refunded_amount' => '0.00',
         ]);
         $oi = OrderItem::create([
@@ -629,16 +824,41 @@ class BackofficeModulesTest extends TestCase
             'restockable' => true,
         ]);
 
+        // Direct resolve from Submitted MUST be rejected (cannot skip receive/inspect!)
         $this->actingAs($csStaff)->post("/admin/rma/{$rma->id}/resolve", [
             'resolution' => 'refund',
             'restock' => 1,
-        ])->assertRedirect('/admin/rma');
+        ])->assertRedirect('/admin/rma')->assertSessionHasErrors('rma');
+        $this->assertSame(RmaStatus::Submitted, $rma->fresh()->status);
+        $this->assertSame($initialOnHand, (int) $product->inventoryBalance->fresh()->on_hand);
+
+        // Explicit workflow steps: submitted -> under_review -> approved_awaiting_return -> item_received -> inspected
+        foreach (['under_review', 'approved_awaiting_return', 'item_received', 'inspected'] as $step) {
+            $this->actingAs($csStaff)->post("/admin/rma/{$rma->id}/transition", [
+                'status' => $step,
+                'admin_notes' => "Hoàn tất bước {$step}.",
+            ])->assertRedirect('/admin/rma')->assertSessionHas('status');
+            $this->assertSame($step, $rma->fresh()->status->value);
+        }
+
+        // Now resolve from Inspected -> creates labeled mock financial refund work record (`refund_pending`) + restocks ONCE!
+        $this->actingAs($csStaff)->post("/admin/rma/{$rma->id}/resolve", [
+            'resolution' => 'refund',
+            'restock' => 1,
+        ])->assertRedirect('/admin/rma')->assertSessionHas('status');
 
         $rma->refresh();
         $this->assertSame(RmaStatus::ResolvedRefunded, $rma->status);
         $this->assertTrue($rma->restocked);
+        $this->assertSame('544500.00', (string) $rma->refund_amount);
         $this->assertSame($initialOnHand + 3, (int) $product->inventoryBalance->fresh()->on_hand);
         $this->assertSame(1, StockLedger::where('idempotency_guard_key', "rma_restock:{$rma->id}:{$rmaItem->id}")->count());
+
+        $refundWork = Payment::where('idempotency_key', "rma_refund_work:{$rma->id}")->first();
+        $this->assertNotNull($refundWork, 'RMA refund must create explicit labeled financial refund work record.');
+        $this->assertSame(PaymentStatus::RefundPending, $refundWork->status);
+        $this->assertTrue($refundWork->is_mock);
+        $this->assertSame('544500.00', (string) $refundWork->amount);
 
         // Second resolve attempt on terminal RMA is rejected (no double restock!)
         $this->actingAs($csStaff)->post("/admin/rma/{$rma->id}/resolve", [
@@ -646,6 +866,29 @@ class BackofficeModulesTest extends TestCase
             'restock' => 1,
         ])->assertRedirect('/admin/rma')->assertSessionHasErrors('rma');
         $this->assertSame($initialOnHand + 3, (int) $product->inventoryBalance->fresh()->on_hand);
+
+        // 2b. Inspected RMA resolved as 'replace' records labeled replacement fulfillment work order snapshot
+        $rmaReplace = Rma::create([
+            'rma_code' => 'RMA-ADM-REP2',
+            'order_id' => $order->id,
+            'user_id' => $customer->id,
+            'status' => RmaStatus::Inspected,
+            'reason_category' => 'technical_defect',
+            'description' => 'Đổi mới IC sau kiểm định.',
+        ]);
+        RmaItem::create([
+            'rma_id' => $rmaReplace->id,
+            'order_item_id' => $oi->id,
+            'product_id' => $product->id,
+            'quantity' => 1,
+            'restockable' => false,
+        ]);
+        $this->actingAs($csStaff)->post("/admin/rma/{$rmaReplace->id}/resolve", [
+            'resolution' => 'replace',
+            'restock' => 0,
+        ])->assertRedirect('/admin/rma')->assertSessionHas('status');
+        $this->assertSame(RmaStatus::ResolvedReplaced, $rmaReplace->fresh()->status);
+        $this->assertStringContainsString('WORK_RECORD:REPLACEMENT_FULFILLMENT_WORK_ORDER', (string) $rmaReplace->fresh()->admin_notes);
 
         // 3. Approve B2B verification -> marks b2b_verified_at & creates pending CreditAccount with 0.00 limit
         $ver = UserVerification::create([
@@ -662,5 +905,299 @@ class BackofficeModulesTest extends TestCase
         $this->assertSame('approved', $ver->fresh()->status);
         $this->assertNotNull($customer->fresh()->b2b_verified_at);
         $this->assertTrue(CreditAccount::where('user_id', $customer->id)->where('status', 'pending')->where('credit_limit', '0.00')->exists());
+    }
+
+    public function test_po_credit_limit_management_guards_rbac_verified_accounts_credit_used_and_audit(): void
+    {
+        $superAdmin = $this->makeAdmin('super_admin');
+        $accountant = $this->makeAdmin('accountant'); // has BOTH customers.update + orders.approve_po
+        $csStaff = $this->makeAdmin('order_cs_staff'); // has customers.update ONLY (NO orders.approve_po!)
+        $catalogMgr = $this->makeAdmin('catalog_inventory_manager');
+
+        $unverifiedCustomer = User::factory()->create(['account_type' => 'individual']);
+        $verifiedB2b = User::factory()->create([
+            'account_type' => 'b2b',
+            'b2b_verified_at' => now(),
+        ]);
+        $verifiedHuit = User::factory()->create([
+            'account_type' => 'huit_student',
+            'huit_verified_at' => now(),
+        ]);
+
+        // 1. RBAC: CS Staff (lacks orders.approve_po), Catalog Mgr, and regular user get 403!
+        $this->actingAs($csStaff)->patch("/admin/customers/{$verifiedB2b->id}/credit", [
+            'status' => 'active',
+            'credit_limit' => '20000000',
+            'payment_terms_days' => 30,
+        ])->assertForbidden();
+
+        $this->actingAs($catalogMgr)->patch("/admin/customers/{$verifiedB2b->id}/credit", [
+            'status' => 'active',
+            'credit_limit' => '20000000',
+        ])->assertForbidden();
+
+        $this->actingAs($unverifiedCustomer)->patch("/admin/customers/{$verifiedB2b->id}/credit", [
+            'status' => 'active',
+            'credit_limit' => '20000000',
+        ])->assertForbidden();
+
+        // 2. Non-verified customer CANNOT be granted PO credit even by Super Admin!
+        $this->actingAs($superAdmin)->patch("/admin/customers/{$unverifiedCustomer->id}/credit", [
+            'status' => 'active',
+            'credit_limit' => '5000000',
+            'payment_terms_days' => 30,
+        ])->assertRedirect('/admin/customers')->assertSessionHasErrors('credit');
+        $this->assertFalse(CreditAccount::where('user_id', $unverifiedCustomer->id)->exists());
+
+        // 3. Accountant (has customers.update + orders.approve_po) approves verified B2B limit
+        //    AND spoofed `credit_used` field is strictly ignored (stays 0.00)!
+        $this->actingAs($accountant)->patch("/admin/customers/{$verifiedB2b->id}/credit", [
+            'status' => 'active',
+            'credit_limit' => '25000000.00',
+            'credit_used' => '999999.00',
+            'payment_terms_days' => 45,
+            'notes' => 'Duyệt hạn mức PO quý 4 cho đối tác B2B.',
+        ])->assertRedirect('/admin/customers')->assertSessionHas('status');
+
+        $account = CreditAccount::where('user_id', $verifiedB2b->id)->firstOrFail();
+        $this->assertSame('active', $account->status);
+        $this->assertSame('25000000.00', (string) $account->credit_limit);
+        $this->assertSame('0.00', (string) $account->credit_used, 'Manual credit_used mutation must be impossible.');
+        $this->assertSame(45, (int) $account->payment_terms_days);
+        $this->assertSame($accountant->id, (int) $account->approved_by);
+        $this->assertNotNull($account->approved_at);
+
+        // 4. Cannot reduce credit_limit below existing credit_used!
+        $account->update(['credit_used' => '10000000.00']);
+        $this->actingAs($superAdmin)->patch("/admin/customers/{$verifiedB2b->id}/credit", [
+            'status' => 'active',
+            'credit_limit' => '8000000.00',
+            'payment_terms_days' => 45,
+        ])->assertRedirect('/admin/customers')->assertSessionHasErrors('credit');
+        $this->assertSame('25000000.00', (string) $account->fresh()->credit_limit);
+
+        // 5. Verified HUIT Lab account can be approved by Super Admin, and invalid terms_days rejected
+        $this->actingAs($superAdmin)->patch("/admin/customers/{$verifiedHuit->id}/credit", [
+            'status' => 'active',
+            'credit_limit' => '5000000.00',
+            'payment_terms_days' => 365, // out of [7, 180]
+        ])->assertSessionHasErrors('payment_terms_days');
+
+        $this->actingAs($superAdmin)->patch("/admin/customers/{$verifiedHuit->id}/credit", [
+            'status' => 'active',
+            'credit_limit' => '5000000.00',
+            'payment_terms_days' => 30,
+            'notes' => 'Cấp hạn mức PO phòng thí nghiệm IoT HUIT.',
+        ])->assertRedirect('/admin/customers')->assertSessionHas('status');
+
+        $this->assertTrue(CreditAccount::where('user_id', $verifiedHuit->id)->where('status', 'active')->where('credit_limit', '5000000.00')->exists());
+        $this->assertGreaterThanOrEqual(2, AuditLog::where('action', 'credit_account.updated')->count());
+    }
+
+    public function test_cms_storefront_consumers_visibility_draft_future_guard_url_validation_and_xss_sanitization(): void
+    {
+        $superAdmin = $this->makeAdmin('super_admin');
+
+        // 1. Admin CMS rejects unsafe JS/data URLs and path traversal on image_path / link_url
+        $this->actingAs($superAdmin)->post('/admin/cms', [
+            'type' => 'hero_banner',
+            'title' => 'Evil Link Banner',
+            'slug' => 'evil-link-banner',
+            'link_url' => 'javascript:alert(1)',
+            'status' => 'published',
+        ])->assertRedirect('/admin/cms')->assertSessionHasErrors('link_url');
+
+        $this->actingAs($superAdmin)->post('/admin/cms', [
+            'type' => 'hero_banner',
+            'title' => 'Evil Image Banner',
+            'slug' => 'evil-image-banner',
+            'image_path' => '/storage/../../etc/passwd',
+            'status' => 'published',
+        ])->assertRedirect('/admin/cms')->assertSessionHasErrors('image_path');
+
+        // 2. Create published banner (sort_order=2), published banner (sort_order=1), draft banner, and future-scheduled banner
+        $this->actingAs($superAdmin)->post('/admin/cms', [
+            'type' => 'hero_banner',
+            'title' => 'Slide Second Priority',
+            'slug' => 'slide-second',
+            'summary' => 'Mô tả slide 2',
+            'image_path' => '/storage/banners/slide2.webp',
+            'link_url' => '/search?q=ESP32',
+            'status' => 'published',
+            'sort_order' => 2,
+        ])->assertRedirect('/admin/cms')->assertSessionHas('status');
+
+        $this->actingAs($superAdmin)->post('/admin/cms', [
+            'type' => 'hero_banner',
+            'title' => 'Slide First Priority',
+            'slug' => 'slide-first',
+            'summary' => 'Mô tả slide 1',
+            'image_path' => 'https://cdn.elecweb.local/slide1.webp',
+            'link_url' => '/c/semiconductors-mcu',
+            'status' => 'published',
+            'sort_order' => 1,
+        ])->assertRedirect('/admin/cms')->assertSessionHas('status');
+
+        $this->actingAs($superAdmin)->post('/admin/cms', [
+            'type' => 'hero_banner',
+            'title' => 'Draft Hidden Slide',
+            'slug' => 'slide-draft',
+            'status' => 'draft',
+            'sort_order' => 0,
+        ])->assertRedirect('/admin/cms');
+
+        $this->actingAs($superAdmin)->post('/admin/cms', [
+            'type' => 'hero_banner',
+            'title' => 'Future Scheduled Slide',
+            'slug' => 'slide-future',
+            'status' => 'published',
+            'published_at' => now()->addDays(3)->toDateTimeString(),
+            'sort_order' => 0,
+        ])->assertRedirect('/admin/cms');
+
+        $firstBanner = CmsContent::where('slug', 'slide-first')->firstOrFail();
+        $this->assertSame($superAdmin->id, (int) $firstBanner->author_id, 'Admin CMS MUST persist author_id matching CmsContent model.');
+
+        // 3. HomeController passes ONLY published & non-future slides sorted by sort_order, plus utility notice
+        $homeResp = $this->get('/');
+        $homeResp->assertOk();
+        $slides = $homeResp->viewData('cmsCarouselSlides');
+        $this->assertIsArray($slides);
+        $this->assertCount(2, $slides);
+        $this->assertSame('slide-first', $slides[0]['slug']);
+        $this->assertSame('slide-second', $slides[1]['slug']);
+        $this->assertSame('/c/semiconductors-mcu', $slides[0]['link']);
+        $this->assertSame('https://cdn.elecweb.local/slide1.webp', $slides[0]['image']);
+
+        $notice = $homeResp->viewData('cmsUtilityNotice');
+        $this->assertIsArray($notice);
+        $this->assertSame('utility-notice-huit-pickup', $notice['slug']);
+
+        // 4. Public technical guide route: published article sanitizes XSS/JS links; draft & future return 404!
+        $this->actingAs($superAdmin)->post('/admin/cms', [
+            'type' => 'guide',
+            'title' => 'Hướng dẫn chống tĩnh điện ESD',
+            'slug' => 'huong-dan-esd-xss-test',
+            'summary' => 'Tóm tắt an toàn phòng lab',
+            'body' => '<p>Quy trình <strong>chuẩn ESD</strong> <a href="/search">Tra cứu</a> <a href="javascript:alert(1)">BadLink</a></p><script>alert("xss")</script><img src=x onerror=alert(2)><iframe src="https://evil.example"></iframe>',
+            'link_url' => '/tools',
+            'status' => 'published',
+        ])->assertRedirect('/admin/cms');
+
+        $this->actingAs($superAdmin)->post('/admin/cms', [
+            'type' => 'guide',
+            'title' => 'Internal Draft Guide',
+            'slug' => 'internal-draft-guide',
+            'body' => 'Bí mật chưa xuất bản',
+            'status' => 'draft',
+        ])->assertRedirect('/admin/cms');
+
+        $this->actingAs($superAdmin)->post('/admin/cms', [
+            'type' => 'tech_article',
+            'title' => 'Future Embargoed Guide',
+            'slug' => 'future-embargoed-guide',
+            'body' => 'Chưa tới ngày công bố',
+            'status' => 'published',
+            'published_at' => now()->addDays(2)->toDateTimeString(),
+        ])->assertRedirect('/admin/cms');
+
+        $guideResp = $this->get('/guides/huong-dan-esd-xss-test');
+        $guideResp->assertOk();
+        $guideHtml = (string) $guideResp->getContent();
+        $this->assertStringContainsString('<strong>chuẩn ESD</strong>', $guideHtml);
+        $this->assertStringContainsString('href="/search"', $guideHtml);
+        $this->assertStringNotContainsString('<script', $guideHtml);
+        $this->assertStringNotContainsString('<iframe', $guideHtml);
+        $this->assertStringNotContainsString('onerror', $guideHtml);
+        $this->assertStringNotContainsString('javascript:', $guideHtml);
+
+        $this->get('/guides/internal-draft-guide')->assertNotFound();
+        $this->get('/guides/future-embargoed-guide')->assertNotFound();
+        $this->get('/guides')->assertOk()->assertSee('Hướng dẫn chống tĩnh điện ESD')->assertDontSee('Internal Draft Guide')->assertDontSee('Future Embargoed Guide');
+    }
+
+    public function test_runtime_settings_cache_invalidation_bounds_view_sharing_and_no_secret_disclosure(): void
+    {
+        $superAdmin = $this->makeAdmin('super_admin');
+        $settings = app(RuntimeSettings::class);
+        $settings->invalidate();
+
+        // Warm cache with seeded values
+        $this->assertSame('ElecWeb HUIT', $settings->storeName());
+        $this->assertSame('0.1000', $settings->defaultVatRate());
+        $this->assertSame('15000.00', $settings->esdPackagingFee());
+        $this->assertSame('5000000.00', $settings->codMaxOrderAmount());
+
+        // Non-whitelisted / private / secret keys MUST NEVER be exposed via RuntimeSettings!
+        DB::table('system_settings')->updateOrInsert(
+            ['key' => 'smtp_secret_password'],
+            ['group' => 'secrets', 'value' => 'TOP-SECRET-123', 'value_type' => 'string', 'is_public' => false, 'created_at' => now(), 'updated_at' => now()]
+        );
+        $this->assertNull($settings->value('smtp_secret_password'));
+        $this->assertSame('fallback', $settings->value('reservation_ttl_minutes', 'fallback'));
+        $this->assertArrayNotHasKey('smtp_secret_password', $settings->publicSettings());
+        $this->assertArrayNotHasKey('reservation_ttl_minutes', $settings->publicSettings());
+
+        // Admin update immediately invalidates cache & updates resolver + Storefront view shared data
+        $this->actingAs($superAdmin)->put('/admin/settings', [
+            'store_name' => 'ElecWeb HUIT Lab Store',
+            'default_vat_rate' => '0.08',
+            'esd_packaging_fee' => '22000',
+            'cod_max_order_amount' => '3500000',
+            'hotline_technical' => '028-3816-9999',
+        ])->assertRedirect('/admin/settings');
+
+        $this->assertSame('ElecWeb HUIT Lab Store', $settings->value('store_name'));
+        $this->assertSame('0.0800', $settings->value('default_vat_rate'));
+        $this->assertSame('22000.00', $settings->value('esd_packaging_fee'));
+        $this->assertSame('3500000.00', $settings->value('cod_max_order_amount'));
+        $this->assertSame('028-3816-9999', $settings->value('hotline_technical'));
+
+        $homeResp = $this->get('/');
+        $homeResp->assertOk();
+        $this->assertSame('ElecWeb HUIT Lab Store', $homeResp->viewData('storeName'));
+        $this->assertSame('028-3816-9999', $homeResp->viewData('hotlineTechnical'));
+
+        // Invalid bounds rejected by Admin controller
+        $this->actingAs($superAdmin)->put('/admin/settings', [
+            'store_name' => 'ElecWeb HUIT Lab Store',
+            'default_vat_rate' => '0.95', // > max 0.5
+            'esd_packaging_fee' => '-500', // < min 0
+            'cod_max_order_amount' => '3500000',
+            'hotline_technical' => '028-3816-9999',
+        ])->assertSessionHasErrors(['default_vat_rate', 'esd_packaging_fee']);
+
+        // Valid DB override wins over caller's fallback
+        $this->assertSame('22000.00', $settings->value('esd_packaging_fee', '12345.00'));
+
+        // Missing DB row -> caller's explicit fallback ('12345.00') wins; null fallback falls back to built-in default ('15000.00')
+        DB::table('system_settings')->where('key', 'esd_packaging_fee')->delete();
+        $settings->invalidate();
+        $this->assertSame('12345.00', $settings->value('esd_packaging_fee', '12345.00'));
+        $this->assertSame('15000.00', $settings->value('esd_packaging_fee'));
+
+        // Invalid out-of-bounds DB row -> caller's explicit fallback ('12345.00') wins!
+        DB::table('system_settings')->insert([
+            'group' => 'pricing',
+            'key' => 'esd_packaging_fee',
+            'value' => '-999',
+            'value_type' => 'decimal',
+            'is_public' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $settings->invalidate();
+        $this->assertSame('12345.00', $settings->value('esd_packaging_fee', '12345.00'));
+
+        // Corrupted out-of-bounds default_vat_rate -> caller fallback wins; typed default helper falls back to '0.1000'
+        DB::table('system_settings')->where('key', 'default_vat_rate')->update(['value' => '9.99']);
+        $settings->invalidate();
+        $this->assertSame('0.0700', $settings->value('default_vat_rate', '0.0700'));
+        $this->assertSame('0.1000', $settings->defaultVatRate());
+
+        // Schema unavailable (table missing) -> caller fallback ('12345.00') wins without throwing!
+        Schema::drop('system_settings');
+        $settings->invalidate();
+        $this->assertSame('12345.00', $settings->value('esd_packaging_fee', '12345.00'));
     }
 }

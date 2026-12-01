@@ -100,7 +100,7 @@ Chạy `node scripts/qa/browser-e2e-auth.mjs http://elecweb-huit.test` bằng t�
 
 ## 6. Phần CHƯA xác minh (Phạm vi & Giới hạn trung thực)
 
-1. **Chưa chạy Lighthouse CLI** (`which lighthouse`: chưa cài trong môi trường) và **chưa đo LCP, CLS, INP thực tế** — tuyệt đối không claim đạt mục tiêu Lighthouse hay Core Web Vitals.
-2. **Chưa đo Predictive Search end-to-end >= 30 samples** từ `Input.insertText` cuối đến DOM suggest render (`MutationObserver`/`rAF`) kèm log dataset size / network profile.
+1. **Carousel Trang chủ (mới thêm trên Hero) CHƯA có lượt Browser QA PASS:** Code CSS Grid chống CLS + bảo toàn focus (`carousel.js`, `home.blade.php`, `app.css`) và script kiểm thử 6 viewport + text zoom 125% + real Tab/Arrow/Home/End/Swipe (`scripts/qa/browser-qa.mjs`) đã hoàn tất và build Vite PASS (`423ms`), nhưng **tạm dừng chạy HTTP/Browser QA** do Core đang chuyển đổi Docker DB (app tạm HTTP 500). Tuyệt đối chưa coi Carousel QA là pass cho tới khi chạy lại trên môi trường Docker ổn định.
+2. **Chưa chạy Lighthouse thực (Mobile + Desktop)** (`npx --yes lighthouse` dùng cache tạm) và **Home `LCP`/`FCP`** vẫn cần chạy lại sau bản sửa `Page.bringToFront` + paint trigger trong `scripts/qa/predictive-and-vitals-qa.mjs`; lab Lighthouse cũng không đo được field INP.
 3. **Chưa kiểm toán WCAG 2.1 AA đầy đủ** (contrast tự động toàn site, screen-reader, và 6-viewport matrix cho toàn bộ 9 menu Account + 9 module Admin).
-4. **Chưa test PDP Pinout tab thực tế** trên sản phẩm có `pinout_image_path` và **chưa chạy signed payment webhook callback** (thuộc test backend).
+4. **Chưa test E2E Cart -> RFQ (`POST /account/quotes/from-cart`), Admin B2B Credit (`PATCH /admin/customers/{user}/credit`), PDP Pinout tab thực tế** trên sản phẩm có `pinout_image_path`, và **chưa chạy signed payment webhook callback** (thuộc test backend).

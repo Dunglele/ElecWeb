@@ -10,6 +10,8 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CustomerController extends Controller
@@ -36,6 +38,7 @@ class CustomerController extends Controller
 
         $customerQuery = User::query()
             ->whereDoesntHave('roles')
+            ->with('creditAccount')
             ->withCount('orders')
             ->latest('id');
 
@@ -75,6 +78,25 @@ class CustomerController extends Controller
         $this->verificationService->reject($verification, $validated['reason'], $request->user(), $request);
 
         return redirect('/admin/customers')->with('status', 'Đã từ chối hồ sơ xác minh kèm lý do.');
+    }
+
+    public function updateCredit(Request $request, User $user): RedirectResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', 'string', Rule::in(['pending', 'active', 'suspended'])],
+            'credit_limit' => ['required', 'numeric', 'min:0', 'max:10000000000'],
+            'payment_terms_days' => ['nullable', 'integer', 'min:7', 'max:180'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $account = $this->verificationService->updateCreditAccount($user, $validated, $request->user(), $request);
+        } catch (InvalidArgumentException $e) {
+            return redirect('/admin/customers')->withErrors(['credit' => $e->getMessage()]);
+        }
+
+        return redirect('/admin/customers')
+            ->with('status', "Đã cập nhật hạn mức công nợ PO cho {$user->email}: ".number_format((float) $account->credit_limit, 0, ',', '.')." ₫ ({$account->status}).");
     }
 
     public function downloadVerificationDocument(UserVerification $verification): StreamedResponse

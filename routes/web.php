@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Storefront\BrandController;
 use App\Http\Controllers\Storefront\CatalogController;
+use App\Http\Controllers\Storefront\GuideController;
 use App\Http\Controllers\Storefront\HomeController;
 use App\Http\Controllers\Storefront\PreferenceController;
 use App\Http\Controllers\Storefront\ProductController;
@@ -33,6 +34,12 @@ Route::get('/brands', [BrandController::class, 'index'])->name('storefront.brand
 Route::get('/brands/{slug}', [BrandController::class, 'show'])
     ->where('slug', '[A-Za-z0-9\-_]+')
     ->name('storefront.brands.show');
+
+// Public Published CMS Technical Guides / Articles / FAQ / Policies
+Route::get('/guides', [GuideController::class, 'index'])->name('storefront.guides.index');
+Route::get('/guides/{slug}', [GuideController::class, 'show'])
+    ->where('slug', '[A-Za-z0-9\-_]+')
+    ->name('storefront.guides.show');
 
 Route::post('/preferences', [PreferenceController::class, 'update'])->name('storefront.preferences.update');
 

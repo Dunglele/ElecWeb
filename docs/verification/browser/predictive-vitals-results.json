@@ -1,30 +1,30 @@
 {
   "baseUrl": "http://elecweb-huit.test",
-  "timestamp": "2026-12-01T07:03:21.210Z",
+  "timestamp": "2026-12-01T11:52:52.480Z",
   "environment": "Local Lerd PHP 8.5 + MySQL 8.4 (seeded catalog), Headless Chrome CDP, localhost network",
   "webVitalsRealObserver": [
     {
       "key": "home-1440",
-      "lcpMs": null,
-      "fcpMs": null,
+      "lcpMs": 568,
+      "fcpMs": 568,
       "cls": 0
     },
     {
       "key": "home-360",
-      "lcpMs": null,
-      "fcpMs": null,
+      "lcpMs": 280,
+      "fcpMs": 280,
       "cls": 0
     },
     {
       "key": "catalog-1440",
-      "lcpMs": 188,
-      "fcpMs": 188,
+      "lcpMs": 312,
+      "fcpMs": 312,
       "cls": 0
     },
     {
       "key": "pdp-1440",
-      "lcpMs": 132,
-      "fcpMs": 132,
+      "lcpMs": 268,
+      "fcpMs": 268,
       "cls": 0
     }
   ],
@@ -32,10 +32,10 @@
     "method": "Input.insertText -> debounce 200ms -> fetch /api/search/suggest -> MutationObserver + rAF DOM render",
     "attemptedSamples": 30,
     "completedSamples": 30,
-    "p50Ms": 246.4,
-    "p95Ms": 250.6,
-    "minMs": 238,
-    "maxMs": 252.1,
+    "p50Ms": 264.9,
+    "p95Ms": 281.8,
+    "minMs": 253.1,
+    "maxMs": 282.7,
     "under300msTarget": true
   },
   "lighthouseNote": "Lighthouse CLI not installed in environment; real LCP/FCP/CLS measured via PerformanceObserver above (INP & Lighthouse numeric scores not measured)."

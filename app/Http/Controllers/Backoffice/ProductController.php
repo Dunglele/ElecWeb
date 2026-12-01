@@ -68,14 +68,18 @@ class ProductController extends Controller
     {
         $validated = $this->validateProductRequest($request);
 
-        $product = $this->productService->saveProduct(
-            $validated,
-            null,
-            $request->user(),
-            $request->file('image'),
-            $request->file('datasheet_pdf'),
-            $request
-        );
+        try {
+            $product = $this->productService->saveProduct(
+                $validated,
+                null,
+                $request->user(),
+                $request->file('image'),
+                $request->file('datasheet_pdf'),
+                $request
+            );
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['attributes' => $e->getMessage()])->withInput();
+        }
 
         return redirect('/admin/products/'.$product->id.'/edit')
             ->with('status', "Đã tạo linh kiện {$product->elecweb_sku} thành công.");
@@ -97,14 +101,18 @@ class ProductController extends Controller
     {
         $validated = $this->validateProductRequest($request, $product);
 
-        $this->productService->saveProduct(
-            $validated,
-            $product,
-            $request->user(),
-            $request->file('image'),
-            $request->file('datasheet_pdf'),
-            $request
-        );
+        try {
+            $this->productService->saveProduct(
+                $validated,
+                $product,
+                $request->user(),
+                $request->file('image'),
+                $request->file('datasheet_pdf'),
+                $request
+            );
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['attributes' => $e->getMessage()])->withInput();
+        }
 
         return redirect('/admin/products/'.$product->id.'/edit')
             ->with('status', "Đã cập nhật linh kiện {$product->elecweb_sku}.");

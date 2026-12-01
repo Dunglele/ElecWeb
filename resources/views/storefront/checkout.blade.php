@@ -15,7 +15,7 @@
         'vnpay' => ['enabled' => true, 'label' => 'Cổng thanh toán VNPAY (ATM / Visa / Mastercard / QR)'],
         'momo' => ['enabled' => true, 'label' => 'Ví điện tử MoMo'],
         'cod' => ['enabled' => true, 'label' => 'Thanh toán khi nhận hàng (COD)'],
-        'po' => ['enabled' => false, 'label' => 'Đặt hàng theo Purchase Order (PO) / Công nợ', 'reason' => 'Chỉ mở cho tài khoản Doanh nghiệp B2B / Lab HUIT đã được duyệt hạn mức ở GĐ 6.'],
+        'po' => ['enabled' => false, 'label' => 'Đặt hàng theo Purchase Order (PO) / Công nợ', 'reason' => 'Chỉ mở cho tài khoản Doanh nghiệp B2B / Lab HUIT đã được duyệt hạn mức công nợ.'],
     ];
 
     $subtotal = (float) ($totals['subtotal'] ?? 0);

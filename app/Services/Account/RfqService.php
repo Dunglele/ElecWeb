@@ -68,6 +68,57 @@ class RfqService
     }
 
     /**
+     * P6-05: Create a multi-line submitted RFQ from the authenticated user's OWN server-resolved active cart
+     * (all non-saved lines with exact quantity & customer_reference).
+     * NEVER accepts arbitrary client cart_id and NEVER deletes or mutates the user's active cart!
+     */
+    public function createFromActiveCart(User $user, string $sessionId, ?string $notes = null): Rfq
+    {
+        $cart = $this->cartService->resolveCart($user, $sessionId, createIfMissing: false);
+        if ($cart === null || (int) $cart->user_id !== (int) $user->id) {
+            throw new InvalidArgumentException('Giỏ hàng hiện tại đang trống, chưa có linh kiện để tạo yêu cầu báo giá (RFQ).');
+        }
+
+        $activeItems = $cart->items()
+            ->where('saved_for_later', false)
+            ->with('product')
+            ->orderBy('id')
+            ->get()
+            ->filter(static fn ($ci): bool => $ci->product !== null && (int) $ci->quantity >= 1)
+            ->values();
+
+        if ($activeItems->isEmpty()) {
+            throw new InvalidArgumentException('Giỏ hàng hiện tại không có dòng linh kiện khả dụng (ngoài mục lưu để mua sau) để tạo báo giá.');
+        }
+
+        return DB::transaction(function () use ($user, $activeItems, $notes): Rfq {
+            $rfq = Rfq::create([
+                'rfq_code' => 'RFQ-'.now()->format('Ymd').'-'.strtoupper(Str::random(6)),
+                'user_id' => $user->id,
+                'status' => RfqStatus::Submitted,
+                'currency' => 'VND',
+                'company_or_lab_name' => $user->company_name ?: $user->faculty_or_lab,
+                'contact_email' => (string) $user->email,
+                'contact_phone' => $user->phone,
+                'customer_notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : 'Tạo báo giá từ giỏ hàng hiện tại.',
+            ]);
+
+            foreach ($activeItems as $ci) {
+                $ref = trim((string) ($ci->customer_reference ?? ''));
+                RfqItem::create([
+                    'rfq_id' => $rfq->id,
+                    'product_id' => (int) $ci->product_id,
+                    'requested_mpn' => (string) $ci->product->mpn,
+                    'requested_qty' => max(1, (int) $ci->quantity),
+                    'notes' => $ref !== '' ? mb_substr("Ref: {$ref}", 0, 300) : null,
+                ]);
+            }
+
+            return $rfq->load('items.product');
+        });
+    }
+
+    /**
      * Accept a valid, unexpired quoted RFQ and stage a dedicated RFQ draft cart (`status = 'rfq_draft'`)
      * via Core CartService::addMany — preserving the user's existing regular active cart untouched —
      * so full shipping, VAT, and Payment are completed through Core CheckoutService.

@@ -228,6 +228,7 @@
             <div class="lg:hidden">
                 <x-pdp-buy-box
                     :product-id="$product->id"
+                    :mpn="$product->mpn"
                     action-url="/cart/items"
                     :stock="$avail"
                     :packaging="$product->packaging_type ?: 'Cut Tape (CT)'"
@@ -377,6 +378,7 @@
         <div class="hidden lg:block lg:col-span-4">
             <x-pdp-buy-box
                 :product-id="$product->id"
+                :mpn="$product->mpn"
                 action-url="/cart/items"
                 :stock="$avail"
                 :packaging="$product->packaging_type ?: 'Cut Tape (CT)'"

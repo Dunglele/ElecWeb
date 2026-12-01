@@ -35,7 +35,171 @@
 ])
 
 @section('content')
-<div class="ew-container py-5 space-y-8">
+<div class="ew-container py-5 space-y-6">
+    {{-- 0. Technical Highlights Carousel (above Compact Technical Hero; fixed height to prevent CLS, no autoplay) --}}
+    <section
+        data-carousel
+        aria-roledescription="carousel"
+        aria-label="Điểm nổi bật kỹ thuật ElecWeb HUIT"
+        tabindex="0"
+        class="rounded-[6px] border border-[#D0D7DE] bg-white overflow-hidden"
+    >
+        <div class="sr-only" aria-live="polite" data-carousel-live></div>
+
+        <div data-carousel-viewport class="relative grid grid-cols-1">
+            {{-- Slide 1: Parametric Catalog & MPN Search --}}
+            <div
+                data-carousel-slide
+                data-slide-title="Tra cứu Mã Linh kiện (MPN) & Lọc Tham số Số học"
+                aria-hidden="false"
+                class="ew-carousel-fade col-start-1 row-start-1 visible opacity-100 pointer-events-auto z-10 grid grid-cols-1 items-center gap-4 bg-gradient-to-r from-[#F4F6F9] via-white to-[#EBF3FA] p-5 sm:p-7 lg:grid-cols-12"
+            >
+                <div class="lg:col-span-8 space-y-2.5">
+                    <span class="inline-flex items-center gap-1.5 rounded-[2px] border border-[#0070C0]/30 bg-[#EBF3FA] px-2 py-0.5 text-[11.5px] font-semibold uppercase tracking-wide text-[#004A85]">
+                        01 / 03 · Catalog &amp; Parametric Search
+                    </span>
+                    <h2 class="text-[20px] leading-[27px] sm:text-[22px] sm:leading-[30px] font-bold text-[#003366]">
+                        Tra cứu Mã Linh kiện (MPN) &amp; Lọc Tham số Số học
+                    </h2>
+                    <p class="max-w-2xl text-[13.5px] leading-[20px] text-[#4A5568]">
+                        Lọc đa tiêu chí theo điện áp, dòng điện, kiểu chân (Package), RoHS và tồn kho thực tế; hỗ trợ tìm một phần mã MPN và xem bảng giá bậc thang minh bạch theo VAT.
+                    </p>
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <x-button href="/search" variant="primary" size="md">Mở Tra cứu Linh kiện</x-button>
+                        <x-button href="/c/semiconductors-mcu" variant="outline" size="md">Bán dẫn &amp; MCU →</x-button>
+                    </div>
+                </div>
+                <div class="hidden lg:col-span-4 lg:flex items-center justify-center" aria-hidden="true">
+                    <svg viewBox="0 0 220 140" width="220" height="140" class="w-full max-w-[220px] h-auto">
+                        <rect x="10" y="10" width="200" height="120" rx="6" fill="#FFFFFF" stroke="#D0D7DE" />
+                        <rect x="24" y="24" width="172" height="22" rx="3" fill="#EBF3FA" stroke="#0070C0" stroke-width="1.2" />
+                        <text x="34" y="39" font-family="monospace" font-size="11" font-weight="700" fill="#004A85">STM32F103 / ESP32-S3</text>
+                        <rect x="24" y="56" width="52" height="24" rx="3" fill="#F4F6F9" stroke="#D0D7DE" />
+                        <rect x="84" y="56" width="52" height="24" rx="3" fill="#F4F6F9" stroke="#D0D7DE" />
+                        <rect x="144" y="56" width="52" height="24" rx="3" fill="#E8F5E9" stroke="#157347" />
+                        <text x="50" y="72" text-anchor="middle" font-family="monospace" font-size="10" fill="#1A202C">3.3V</text>
+                        <text x="110" y="72" text-anchor="middle" font-family="monospace" font-size="10" fill="#1A202C">LQFP</text>
+                        <text x="170" y="72" text-anchor="middle" font-family="monospace" font-size="10" font-weight="700" fill="#157347">RoHS</text>
+                        <rect x="24" y="92" width="172" height="24" rx="3" fill="#004A85" />
+                        <text x="110" y="108" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="600" fill="#FFFFFF">Parametric Filter Matrix</text>
+                    </svg>
+                </div>
+            </div>
+
+            {{-- Slide 2: BOM Import & Matching --}}
+            <div
+                data-carousel-slide
+                data-slide-title="Công cụ Nhập & Đối khớp BOM (CSV / XLSX)"
+                aria-hidden="true"
+                inert
+                class="ew-carousel-fade col-start-1 row-start-1 invisible opacity-0 pointer-events-none z-0 grid grid-cols-1 items-center gap-4 bg-gradient-to-r from-[#FFF7ED] via-white to-[#F4F6F9] p-5 sm:p-7 lg:grid-cols-12"
+            >
+                <div class="lg:col-span-8 space-y-2.5">
+                    <span class="inline-flex items-center gap-1.5 rounded-[2px] border border-[#E66E00]/35 bg-[#FFF3E6] px-2 py-0.5 text-[11.5px] font-semibold uppercase tracking-wide text-[#B85600]">
+                        02 / 03 · Bill of Materials (BOM)
+                    </span>
+                    <h2 class="text-[20px] leading-[27px] sm:text-[22px] sm:leading-[30px] font-bold text-[#003366]">
+                        Nhập file BOM từ Altium, KiCad, EasyEDA &amp; Đẩy vào Giỏ hàng
+                    </h2>
+                    <p class="max-w-2xl text-[13.5px] leading-[20px] text-[#4A5568]">
+                        Ánh xạ cột MPN, Số lượng, Designator, tự động đối khớp tồn kho thực tế, nhân hệ số số lượng mạch (× N board) và lưu dự án để chia sẻ chỉ đọc cho nhóm đồ án.
+                    </p>
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <x-button href="/bom" variant="highlight" size="md">Mở Công cụ BOM</x-button>
+                        <x-button href="/compare" variant="outline" size="md">So sánh Linh kiện →</x-button>
+                    </div>
+                </div>
+                <div class="hidden lg:col-span-4 lg:flex items-center justify-center" aria-hidden="true">
+                    <svg viewBox="0 0 220 140" width="220" height="140" class="w-full max-w-[220px] h-auto">
+                        <rect x="10" y="10" width="200" height="120" rx="6" fill="#FFFFFF" stroke="#D0D7DE" />
+                        <rect x="24" y="24" width="172" height="20" rx="2" fill="#003366" />
+                        <text x="32" y="38" font-family="monospace" font-size="10" font-weight="700" fill="#FFFFFF">MPN          QTY   DESIG</text>
+                        <rect x="24" y="50" width="172" height="20" rx="2" fill="#E8F5E9" />
+                        <text x="32" y="64" font-family="monospace" font-size="10" fill="#157347">STLINK-V3    2     U1-U2</text>
+                        <rect x="24" y="76" width="172" height="20" rx="2" fill="#E8F5E9" />
+                        <text x="32" y="90" font-family="monospace" font-size="10" fill="#157347">ESP32-C6     5     M1-M5</text>
+                        <rect x="24" y="102" width="172" height="16" rx="2" fill="#FFF3E6" />
+                        <text x="110" y="113" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="600" fill="#B85600">× N Board Multiplier Ready</text>
+                    </svg>
+                </div>
+            </div>
+
+            {{-- Slide 3: Engineering Calculators & HUIT Support --}}
+            <div
+                data-carousel-slide
+                data-slide-title="Bộ Công cụ Tính toán Điện tử & Hỗ trợ HUIT"
+                aria-hidden="true"
+                inert
+                class="ew-carousel-fade col-start-1 row-start-1 invisible opacity-0 pointer-events-none z-0 grid grid-cols-1 items-center gap-4 bg-gradient-to-r from-[#F0FDFA] via-white to-[#EBF3FA] p-5 sm:p-7 lg:grid-cols-12"
+            >
+                <div class="lg:col-span-8 space-y-2.5">
+                    <span class="inline-flex items-center gap-1.5 rounded-[2px] border border-[#0F766E]/30 bg-[#CCFBF1]/60 px-2 py-0.5 text-[11.5px] font-semibold uppercase tracking-wide text-[#0F766E]">
+                        03 / 03 · Engineering Tools &amp; HUIT Lab
+                    </span>
+                    <h2 class="text-[20px] leading-[27px] sm:text-[22px] sm:leading-[30px] font-bold text-[#003366]">
+                        Bộ Công cụ Tính toán Điện tử Tức thì &amp; Chính sách Sinh viên HUIT
+                    </h2>
+                    <p class="max-w-2xl text-[13.5px] leading-[20px] text-[#4A5568]">
+                        Tra vòng màu điện trở 4/5 vạch, tính điện trở hạn dòng LED, cầu phân áp, quy đổi tụ điện (pF/nF/µF) trực tiếp trên trình duyệt và xem hướng dẫn xác minh tài khoản HUIT.
+                    </p>
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <x-button href="/tools" variant="cta" size="md">Mở Bộ Công cụ Kỹ thuật</x-button>
+                        <x-button href="/support#huit" variant="outline" size="md">Chính sách SV &amp; Lab HUIT →</x-button>
+                    </div>
+                </div>
+                <div class="hidden lg:col-span-4 lg:flex items-center justify-center" aria-hidden="true">
+                    <svg viewBox="0 0 220 140" width="220" height="140" class="w-full max-w-[220px] h-auto">
+                        <rect x="10" y="10" width="200" height="120" rx="6" fill="#FFFFFF" stroke="#D0D7DE" />
+                        <line x1="28" y1="62" x2="62" y2="62" stroke="#4A5568" stroke-width="2.5" />
+                        <rect x="62" y="46" width="96" height="32" rx="6" fill="#FEF3C7" stroke="#B45309" stroke-width="1.5" />
+                        <rect x="76" y="47" width="8" height="30" fill="#78350F" />
+                        <rect x="94" y="47" width="8" height="30" fill="#1A202C" />
+                        <rect x="112" y="47" width="8" height="30" fill="#E66E00" />
+                        <rect x="136" y="47" width="8" height="30" fill="#B45309" />
+                        <line x1="158" y1="62" x2="192" y2="62" stroke="#4A5568" stroke-width="2.5" />
+                        <text x="110" y="106" text-anchor="middle" font-family="monospace" font-size="12" font-weight="700" fill="#004A85">10 kΩ ±1% · Vout · LED R</text>
+                    </svg>
+                </div>
+            </div>
+        </div>
+
+        {{-- Carousel Controls Bar (Prev / Dots / Next — all >= 44x44px touch targets) --}}
+        <div data-carousel-controls class="flex items-center justify-between border-t border-[#D0D7DE] bg-[#F4F6F9] px-2 py-1">
+            <button
+                type="button"
+                data-carousel-prev
+                aria-label="Slide trước"
+                class="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[4px] text-[#004A85] hover:bg-[#EBF3FA] cursor-pointer"
+            >
+                <x-icon name="chevron-left" size="18" />
+            </button>
+
+            <div class="flex items-center gap-1" role="group" aria-label="Chọn slide">
+                @foreach (['Catalog & Parametric', 'Công cụ BOM', 'Công cụ Kỹ thuật & HUIT'] as $idx => $sLabel)
+                    <button
+                        type="button"
+                        data-carousel-dot="{{ $idx }}"
+                        aria-label="Chuyển tới slide {{ $idx + 1 }}: {{ $sLabel }}"
+                        aria-pressed="{{ $idx === 0 ? 'true' : 'false' }}"
+                        aria-current="{{ $idx === 0 ? 'true' : 'false' }}"
+                        class="inline-flex h-[44px] min-w-[44px] items-center justify-center rounded-[4px] hover:bg-[#EBF3FA] cursor-pointer"
+                    >
+                        <span data-dot-pill class="h-2.5 rounded-full transition-all {{ $idx === 0 ? 'w-6 bg-[#004A85]' : 'w-2.5 bg-[#8C959F]/60' }}"></span>
+                    </button>
+                @endforeach
+            </div>
+
+            <button
+                type="button"
+                data-carousel-next
+                aria-label="Slide tiếp theo"
+                class="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[4px] text-[#004A85] hover:bg-[#EBF3FA] cursor-pointer"
+            >
+                <x-icon name="chevron-right" size="18" />
+            </button>
+        </div>
+    </section>
+
     {{-- 1. Compact Technical Hero (70% Banner / 30% Quick Actions) --}}
     <section class="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div class="lg:col-span-8 flex flex-col justify-between rounded-[6px] border border-[#003366] bg-[#003366] p-5 sm:p-7 text-white">

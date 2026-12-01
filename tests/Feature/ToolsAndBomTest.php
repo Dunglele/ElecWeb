@@ -336,15 +336,42 @@ class ToolsAndBomTest extends TestCase
         $mcu = Product::with('inventoryBalance')->where('elecweb_sku', 'EW-MCU-STM32F407VGT6')->firstOrFail();
         $mcu->inventoryBalance->update(['on_hand' => 10, 'reserved' => 0]);
 
-        // Case A: Two BOM lines for SAME SKU across different designators (6 + 6 = 12 > stock 10) -> rollback, cart stays empty
+        // Case A: Two BOM lines for SAME SKU across different designators (6 + 6 = 12 > stock 10)
+        // Aggregate matching MUST mark lines insufficient_stock (NOT falsely matched!) AND rollback if pushed.
         $this->actingAs($user)->post('/bom/import', [
             'raw_lines' => "STM32F407VGT6, 6, U1\nSTM32F407VGT6, 6, U2\n",
         ])->assertRedirect('/bom');
 
-        $this->actingAs($user)->post('/bom/add-to-cart', [
-            'board_multiplier' => 1,
-        ])->assertSessionHasErrors('bom');
+        $aggMatch = app(BomService::class)->matchRows([
+            ['line_number' => 1, 'raw_mpn' => 'STM32F407VGT6', 'quantity_per_board' => 6, 'designator' => 'U1', 'raw_description' => null],
+            ['line_number' => 2, 'raw_mpn' => 'STM32F407VGT6', 'quantity_per_board' => 6, 'designator' => 'U2', 'raw_description' => null],
+        ], 1);
+        $this->assertSame(0, $aggMatch['summary']['matched']);
+        $this->assertSame(2, $aggMatch['summary']['insufficient']);
+        $this->assertTrue($aggMatch['items']->every(static fn ($i): bool => $i->match_status === 'insufficient_stock'));
 
+        // And when stock is sufficient (50) for 6 + 6 = 12, aggregate tier pricing (10+ tier) applies to BOTH lines!
+        $mcu->inventoryBalance->update(['on_hand' => 50, 'reserved' => 0]);
+        $tier10Unit = $mcu->resolveTierPricing(12)['unit_price'];
+        $aggTierMatch = app(BomService::class)->matchRows([
+            ['line_number' => 1, 'raw_mpn' => 'STM32F407VGT6', 'quantity_per_board' => 6, 'designator' => 'U1', 'raw_description' => null],
+            ['line_number' => 2, 'raw_mpn' => 'STM32F407VGT6', 'quantity_per_board' => 6, 'designator' => 'U2', 'raw_description' => null],
+        ], 1);
+        $this->assertSame(2, $aggTierMatch['summary']['matched']);
+        $this->assertSame($tier10Unit, (string) $aggTierMatch['items'][0]->unit_price_cached);
+        $this->assertSame($tier10Unit, (string) $aggTierMatch['items'][1]->unit_price_cached);
+
+        // Reset stock to 10 for push-to-cart rollback verification
+        $mcu->inventoryBalance->update(['on_hand' => 10, 'reserved' => 0]);
+        // Force two matched items in-memory to also verify Core CartService::addMany atomic rollback
+        $forcedItems = $aggTierMatch['items'];
+        $threw = false;
+        try {
+            app(BomService::class)->pushItemsToCart($forcedItems, 1, $user, 'bom-agg-test');
+        } catch (\InvalidArgumentException) {
+            $threw = true;
+        }
+        $this->assertTrue($threw, 'Core CartService::addMany must reject aggregate 6+6 > 10.');
         $this->assertSame(0, CartItem::count(), 'Aggregate SKU overflow across BOM lines must rollback cleanly.');
 
         // Case B: Existing cart has 6 units + BOM tries to add 6 more (= 12 > stock 10) -> MUST keep existing qty = 6 untouched!
@@ -367,6 +394,27 @@ class ToolsAndBomTest extends TestCase
 
         $this->assertSame(6, (int) $existingLine->fresh()->quantity, 'Existing cart quantity must NEVER be lowered or altered on overflow.');
         $this->assertSame(1, CartItem::where('cart_id', $cart->id)->count());
+    }
+
+    public function test_bom_rejects_non_positive_decimal_scientific_and_overflow_quantities(): void
+    {
+        foreach ([
+            "STM32F407VGT6, -5, U1\n",
+            "STM32F407VGT6, 0, U1\n",
+            "STM32F407VGT6, 1.5, U1\n",
+            "STM32F407VGT6, 1e18, U1\n",
+            "STM32F407VGT6, abc, U1\n",
+        ] as $badLines) {
+            $this->post('/bom/import', [
+                'raw_lines' => $badLines,
+            ])->assertSessionHasErrors('bom_file');
+        }
+
+        // Bounded qty * multiplier overflow guard: 500000 * 1000 = 500_000_000 > MAX_TOTAL_LINE_QTY (10_000_000)
+        $this->post('/bom/import', [
+            'raw_lines' => "STM32F407VGT6, 500000, U1\n",
+            'board_multiplier' => 1000,
+        ])->assertSessionHasErrors('bom_file');
     }
 
     public function test_bom_dompdf_export_renders_all_rows_without_truncating_at_40(): void

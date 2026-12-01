@@ -1,5 +1,6 @@
 @props([
     'productId' => null,
+    'mpn' => '',
     'stock' => 0,
     'packaging' => 'Cut Tape (CT)',
     'moq' => 1,
@@ -185,28 +186,43 @@
                 <x-icon name="cart" size="16" />
                 {{ __('ui.actions.add_to_cart') }}
             </x-button>
-        @else
-            <x-button variant="outline" size="lg" full-width type="button" :disabled="true" title="Tính năng cảnh báo có hàng (Watchlist) sẽ mở ở GĐ 6">
-                <x-icon name="bell" size="16" />
-                {{ __('ui.actions.notify_stock') }} (Mở ở GĐ 6)
-            </x-button>
         @endif
     </form>
 
-    {{-- Secondary actions not yet backed by GĐ 5-6 endpoints: explicitly disabled with explanation --}}
-    <div class="space-y-1.5 border-t border-[#D0D7DE] pt-3">
+    @if ($stockCount <= 0 && ! $demoOnly && $productId)
+        @if (auth()->check())
+            <form method="POST" action="/account/watchlist" data-submit-lock>
+                @csrf
+                <input type="hidden" name="product_id" value="{{ $productId }}">
+                <input type="hidden" name="notify_on_restock" value="1">
+                <x-button variant="outline" size="lg" full-width type="submit">
+                    <x-icon name="bell" size="16" />
+                    {{ __('ui.actions.notify_stock') }}
+                </x-button>
+            </form>
+        @else
+            <x-button href="/login?redirect={{ rawurlencode(request()->getRequestUri()) }}" variant="outline" size="lg" full-width>
+                <x-icon name="bell" size="16" />
+                Đăng nhập để theo dõi khi có hàng
+            </x-button>
+        @endif
+    @endif
+
+    @php
+        $bomHref = $mpn !== '' ? '/bom?mpn=' . rawurlencode((string) $mpn) : '/bom';
+        $rfqTarget = '/account/quotes' . ($mpn !== '' ? '?' . http_build_query(['mpn' => $mpn, 'quantity' => $defaultQty]) : '');
+        $rfqHref = auth()->check() ? $rfqTarget : '/login?redirect=' . rawurlencode($rfqTarget);
+    @endphp
+    <div class="border-t border-[#D0D7DE] pt-3">
         <div class="grid grid-cols-2 gap-2">
-            <x-button variant="outline" size="md" full-width type="button" :disabled="true" title="Công cụ BOM sẽ kết nối backend ở GĐ 5">
+            <x-button :href="$demoOnly ? null : $bomHref" :disabled="$demoOnly" variant="outline" size="md" full-width>
                 <x-icon name="bom" size="15" />
                 {{ __('ui.actions.add_to_bom') }}
             </x-button>
-            <x-button variant="secondary" size="md" full-width type="button" :disabled="true" title="Yêu cầu báo giá RFQ sẽ mở ở GĐ 6">
+            <x-button :href="$demoOnly ? null : $rfqHref" :disabled="$demoOnly" variant="secondary" size="md" full-width>
                 <x-icon name="file-text" size="15" />
                 {{ __('ui.actions.request_quote') }}
             </x-button>
         </div>
-        <p class="text-[11.5px] leading-[16px] text-[#4A5568]">
-            Lưu BOM, Yêu cầu báo giá (RFQ) và Cảnh báo kho đang tạm khóa; sẽ kích hoạt cùng backend GĐ 5–6.
-        </p>
     </div>
 </aside>

@@ -1,5 +1,8 @@
 @php
     $quotes = $quotes ?? collect();
+    $prefillMpn = is_scalar($m = request()->query('mpn', '')) ? trim((string) $m) : '';
+    $rawPrefillQty = request()->query('quantity', 100);
+    $prefillQty = (is_scalar($rawPrefillQty) && is_numeric($rawPrefillQty) && (int) $rawPrefillQty >= 1) ? (int) $rawPrefillQty : 100;
 @endphp
 
 @extends('layouts.account', [
@@ -19,8 +22,8 @@
         <h2 class="text-[15px] font-semibold text-[#004A85]">Gửi yêu cầu báo giá mới</h2>
         <form method="POST" action="/account/quotes" data-submit-lock class="grid grid-cols-1 gap-3 sm:grid-cols-12 items-end">
             @csrf
-            <div class="sm:col-span-4"><x-input name="mpn" label="Mã linh kiện (MPN / SKU)" :mono="true" :required="true" /></div>
-            <div class="sm:col-span-2"><x-input name="quantity" type="number" min="1" value="100" label="Số lượng" :mono="true" :required="true" /></div>
+            <div class="sm:col-span-4"><x-input name="mpn" label="Mã linh kiện (MPN / SKU)" :value="$prefillMpn" :mono="true" :required="true" /></div>
+            <div class="sm:col-span-2"><x-input name="quantity" type="number" min="1" :value="$prefillQty" label="Số lượng" :mono="true" :required="true" /></div>
             <div class="sm:col-span-4"><x-input name="notes" label="Ghi chú / Giá mục tiêu" /></div>
             <div class="sm:col-span-2"><x-button type="submit" variant="primary" size="md" full-width>Gửi RFQ</x-button></div>
         </form>

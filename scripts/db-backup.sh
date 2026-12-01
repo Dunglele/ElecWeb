@@ -119,7 +119,7 @@ case "${TARGET}" in
       echo "Error: target=host requires local 'mysqldump' binary (connecting to ${DB_HOST_VAL}:${DB_PORT_VAL})." >&2
       exit 1
     fi
-    MYSQL_PWD="${DB_PASS}" mysqldump -h "${DB_HOST_VAL}" -P "${DB_PORT_VAL}" -u "${DB_USER}" "${DUMP_FLAGS[@]}" "${DB_NAME}" \
+    MYSQL_PWD="${DB_PASS}" mysqldump --protocol=TCP -h "${DB_HOST_VAL}" -P "${DB_PORT_VAL}" -u "${DB_USER}" "${DUMP_FLAGS[@]}" "${DB_NAME}" \
       | gzip -9 > "${TMP_FILE}"
     ;;
   docker-compose)

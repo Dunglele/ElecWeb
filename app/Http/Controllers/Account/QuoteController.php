@@ -47,6 +47,26 @@ class QuoteController extends Controller
         return redirect('/account/quotes')->with('status', "Đã gửi yêu cầu báo giá {$rfq->rfq_code}.");
     }
 
+    public function storeFromCart(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $rfq = $this->rfqService->createFromActiveCart(
+                $request->user(),
+                $request->hasSession() ? $request->session()->getId() : '',
+                $validated['notes'] ?? null
+            );
+        } catch (InvalidArgumentException $e) {
+            return redirect('/cart')->withErrors(['rfq' => $e->getMessage()]);
+        }
+
+        return redirect('/account/quotes')
+            ->with('status', "Đã tạo yêu cầu báo giá {$rfq->rfq_code} gồm {$rfq->items->count()} dòng linh kiện từ giỏ hàng (giỏ hàng hiện tại vẫn được giữ nguyên).");
+    }
+
     public function convert(Request $request, Rfq $rfq): RedirectResponse
     {
         if ((int) $rfq->user_id !== (int) $request->user()->id) {

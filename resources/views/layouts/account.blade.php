@@ -80,6 +80,19 @@
                         @endforeach
                     </ul>
                 </nav>
+
+                <div class="border-t border-[#D0D7DE] p-2">
+                    <form method="POST" action="/logout">
+                        @csrf
+                        <button
+                            type="submit"
+                            data-logout-button="account-sidebar"
+                            class="flex w-full min-h-[44px] items-center justify-center gap-2 rounded-[4px] border border-[#B91C1C]/30 bg-white px-3 text-[13px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
+                        >
+                            <span>Đăng xuất</span>
+                        </button>
+                    </form>
+                </div>
             </div>
         </aside>
 
@@ -112,6 +125,18 @@
                 </li>
             @endforeach
         </ul>
+        <div class="mt-3 border-t border-[#D0D7DE] pt-3">
+            <form method="POST" action="/logout">
+                @csrf
+                <button
+                    type="submit"
+                    data-logout-button="account-drawer"
+                    class="flex w-full min-h-[44px] items-center justify-center rounded-[4px] border border-[#B91C1C]/35 bg-[#FEE2E2]/60 px-3 text-[13.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
+                >
+                    Đăng xuất
+                </button>
+            </form>
+        </div>
     </nav>
 </x-drawer>
 @endsection

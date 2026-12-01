@@ -138,10 +138,14 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         ->middleware('admin.permission:rma.view')
         ->name('rma.evidence');
 
-    // Module 7: Customers & HUIT/B2B Verifications
+    // Module 7: Customers, HUIT/B2B Verifications & PO Credit Limit Management
     Route::get('/customers', [CustomerController::class, 'index'])
         ->middleware('admin.permission:customers.view')
         ->name('customers.index');
+    Route::patch('/customers/{user}/credit', [CustomerController::class, 'updateCredit'])
+        ->whereNumber('user')
+        ->middleware(['admin.permission:customers.update', 'admin.permission:orders.approve_po'])
+        ->name('customers.credit.update');
     Route::get('/verifications/{verification}/document', [CustomerController::class, 'downloadVerificationDocument'])
         ->whereNumber('verification')
         ->middleware('admin.permission:customers.view')

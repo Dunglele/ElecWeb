@@ -69,3 +69,13 @@ Môi trường test cô lập: SQLite `:memory:` theo `phpunit.xml` (không ch�
 2. **MySQL 8.4 thực tế:** Toàn bộ kiểm thử trong phiên này chạy trên SQLite `:memory:` cô lập theo phân công; kiểm thử trên MySQL 8.4 thực (Docker `127.0.0.1:3307`, concurrency & `CHECK` constraints) do phiên Core / GĐ 1–4 đảm nhiệm.
 3. **Guest Cart mutation (GĐ 4):** View Composer đọc `cartCount` thật từ bảng `carts` / `cart_items` theo `user_id` hoặc `session_id`; cho tới khi endpoint `POST /cart/items` (GĐ 4) được triển khai bởi phiên Core, `cartCount` của khách vãng lai tự động là `0`.
 4. **URL `%2F` trên reverse proxy thật:** Trong PHP/Laravel test runtime, `/p/{brand}/{mpn}/{sku}` với `rawurlencode` (`LM2596S-5.0%2FNOPB`) hoạt động 200 nhất quán; khi triển khai sau Apache/Nginx thật cần đảm bảo cấu hình `AllowEncodedSlashes NoDecode` (hoặc tương đương) nếu giữ nguyên MPN chứa `/` trong path segment.
+
+---
+
+## 7. Cập nhật Bổ sung sau Supervisor Review (2026-12-01)
+
+1. **Sắp xếp giá (`price_asc` / `price_desc`) theo bậc giá MOQ thực hiển thị:** Thống nhất `CatalogQueryService::applySort()` sắp xếp theo `COALESCE(tier_price_at_moq, base_price)` thay vì chỉ `base_price` (đã có test với `base_price != tier_price`).
+2. **Ẩn toàn diện sản phẩm của hãng đã ngừng hoạt động (`brands.is_active = false`):** Bổ sung ràng buộc `whereHas('brand', fn ($b) => $b->where('brands.is_active', true))` trong `CatalogQueryService::baseActiveProductQuery()`, `HomeController`, `CategoryTreeService`, và `PredictiveSearchService`.
+3. **Facet Counts chéo (Disjunctive Faceting, không N+1):** Số lượng `(N)` theo từng hãng áp dụng tất cả bộ lọc hiện hành trừ bộ lọc `brand`; số lượng `(N)` theo từng giá trị thuộc tính áp dụng tất cả bộ lọc hiện hành trừ chính thuộc tính `attrs[$code]` đang tính.
+4. **Chuẩn hóa đơn vị SI dùng chung (`App\Services\Catalog\EngineeringUnitNormalizer`):** Chia sẻ giữa `CatalogQueryService::parseNumericBounds()` (cho phép lọc `?min[capacitance]=1uF`, `?min[clock_frequency]=72MHz`) và `ProductAdminService` (lưu `value_numeric` chuẩn theo `base_unit`).
+5. **Kết quả xác minh mới nhất (SQLite `:memory:`):** `StorefrontCatalogTest` **PASS 14/14 tests** nằm trong lượt tổng hợp `OK (38 tests, 793 assertions, EXIT_CODE=0)` lưu tại `docs/verification/catalog-test-output.txt`; Pint `--test`: **PASS**. Chưa chạy kiểm thử trên MySQL 8.4 thật (thuộc phiên Core) và Browser E2E.

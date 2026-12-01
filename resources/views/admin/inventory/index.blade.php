@@ -7,6 +7,8 @@
     $q = is_scalar($v = request()->query('q', '')) ? trim((string) $v) : '';
     $lowOnly = is_scalar($v = request()->query('low_stock')) && in_array(strtolower((string) $v), ['1', 'true', 'on'], true);
     $productOptions = $products->mapWithKeys(fn ($p) => [$p->id => "{$p->mpn} ({$p->elecweb_sku})"])->all();
+    $adminUser = auth()->user();
+    $can = static fn (string $perm): bool => $adminUser !== null && method_exists($adminUser, 'hasPermission') && $adminUser->hasPermission($perm);
 @endphp
 
 @extends('layouts.admin', [
@@ -31,35 +33,41 @@
         <div role="alert" class="rounded-[4px] border border-[#B91C1C]/40 bg-[#FEE2E2] px-3 py-2 text-[13px] text-[#B91C1C]">{{ $errors->first() }}</div>
     @endif
 
-    {{-- Goods Receipt & Stock Adjustment Forms --}}
-    <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <form method="POST" action="/admin/inventory/receipts" data-submit-lock class="rounded-[6px] border border-[#D0D7DE] bg-white p-4 space-y-3">
-            @csrf
-            <h2 class="text-[15px] font-semibold text-[#004A85]">+ Tạo phiếu Nhập kho (Goods Receipt)</h2>
-            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <x-select name="supplier_id" label="Nhà cung cấp" placeholder="— Chọn nhà cung cấp —" :options="$suppliers->pluck('name', 'id')->all()" />
-                <x-input name="reference_no" label="Số chứng từ / PO nhập" placeholder="VD: GRN-2026-01" :mono="true" />
-                <x-select name="items[0][product_id]" label="Linh kiện (MPN / SKU)" placeholder="Chọn sản phẩm..." :options="$productOptions" :required="true" />
-                <x-input name="items[0][quantity]" type="number" min="1" value="10" label="Số lượng nhập" :mono="true" :required="true" />
-                <x-input name="items[0][unit_cost]" type="number" step="0.01" min="0" value="0" label="Giá vốn đơn vị (VND)" :mono="true" :required="true" />
-                <x-input name="items[0][bin_location]" label="Vị trí kệ (Bin)" placeholder="VD: A2-R04" :mono="true" />
-            </div>
-            <x-button type="submit" variant="cta" size="md">Ghi nhận Nhập kho</x-button>
-        </form>
+    {{-- Goods Receipt & Stock Adjustment Forms (RBAC guarded) --}}
+    @if ($can('inventory.create') || $can('inventory.update'))
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            @if ($can('inventory.create'))
+                <form method="POST" action="/admin/inventory/receipts" data-submit-lock class="rounded-[6px] border border-[#D0D7DE] bg-white p-4 space-y-3">
+                    @csrf
+                    <h2 class="text-[15px] font-semibold text-[#004A85]">+ Tạo phiếu Nhập kho (Goods Receipt)</h2>
+                    <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <x-select name="supplier_id" label="Nhà cung cấp" placeholder="— Chọn nhà cung cấp —" :options="$suppliers->pluck('name', 'id')->all()" />
+                        <x-input name="reference_no" label="Số chứng từ / PO nhập" placeholder="VD: GRN-2026-01" :mono="true" />
+                        <x-select name="items[0][product_id]" label="Linh kiện (MPN / SKU)" placeholder="Chọn sản phẩm..." :options="$productOptions" :required="true" />
+                        <x-input name="items[0][quantity]" type="number" min="1" value="10" label="Số lượng nhập" :mono="true" :required="true" />
+                        <x-input name="items[0][unit_cost]" type="number" step="0.01" min="0" value="0" label="Giá vốn đơn vị (VND)" :mono="true" :required="true" />
+                        <x-input name="items[0][bin_location]" label="Vị trí kệ (Bin)" placeholder="VD: A2-R04" :mono="true" />
+                    </div>
+                    <x-button type="submit" variant="cta" size="md">Ghi nhận Nhập kho</x-button>
+                </form>
+            @endif
 
-        <form method="POST" action="/admin/inventory/adjust" data-submit-lock class="rounded-[6px] border border-[#D0D7DE] bg-white p-4 space-y-3">
-            @csrf
-            <h2 class="text-[15px] font-semibold text-[#004A85]">Điều chỉnh tồn kho / Ngưỡng cảnh báo</h2>
-            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <x-select name="product_id" label="Linh kiện (MPN / SKU)" placeholder="Chọn sản phẩm..." :options="$productOptions" :required="true" />
-                <x-input name="delta_on_hand" type="number" value="0" label="Chênh lệch tồn (+ / -)" :mono="true" :required="true" />
-                <x-input name="bin_location" label="Cập nhật vị trí kệ (Bin)" placeholder="VD: B1-R02" :mono="true" />
-                <x-input name="low_stock_threshold" type="number" min="0" label="Ngưỡng cảnh báo tồn thấp" :mono="true" />
-            </div>
-            <x-input name="reason" label="Lý do điều chỉnh (ghi Stock Ledger)" placeholder="Kiểm kê định kỳ / hư hỏng ESD..." :required="true" />
-            <x-button type="submit" variant="primary" size="md">Xác nhận Điều chỉnh</x-button>
-        </form>
-    </div>
+            @if ($can('inventory.update'))
+                <form method="POST" action="/admin/inventory/adjust" data-submit-lock class="rounded-[6px] border border-[#D0D7DE] bg-white p-4 space-y-3">
+                    @csrf
+                    <h2 class="text-[15px] font-semibold text-[#004A85]">Điều chỉnh tồn kho / Ngưỡng cảnh báo</h2>
+                    <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <x-select name="product_id" label="Linh kiện (MPN / SKU)" placeholder="Chọn sản phẩm..." :options="$productOptions" :required="true" />
+                        <x-input name="delta_on_hand" type="number" value="0" label="Chênh lệch tồn (+ / -)" :mono="true" :required="true" />
+                        <x-input name="bin_location" label="Cập nhật vị trí kệ (Bin)" placeholder="VD: B1-R02" :mono="true" />
+                        <x-input name="low_stock_threshold" type="number" min="0" label="Ngưỡng cảnh báo tồn thấp" :mono="true" />
+                    </div>
+                    <x-input name="reason" label="Lý do điều chỉnh (ghi Stock Ledger)" placeholder="Kiểm kê định kỳ / hư hỏng ESD..." :required="true" />
+                    <x-button type="submit" variant="primary" size="md">Xác nhận Điều chỉnh</x-button>
+                </form>
+            @endif
+        </div>
+    @endif
 
     <form method="GET" action="/admin/inventory" class="flex flex-wrap items-end gap-2.5 rounded-[6px] border border-[#D0D7DE] bg-white p-3.5">
         <div class="min-w-[220px] flex-1">

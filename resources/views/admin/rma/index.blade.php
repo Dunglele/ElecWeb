@@ -1,5 +1,7 @@
 @php
     $rmas = $rmas ?? collect();
+    $adminUser = auth()->user();
+    $canApprove = $adminUser !== null && method_exists($adminUser, 'hasPermission') && $adminUser->hasPermission('rma.approve');
 @endphp
 
 @extends('layouts.admin', [
@@ -38,19 +40,23 @@
                     <td>{{ $rma->reason }}</td>
                     <td><x-badge variant="warn">{{ $st }}</x-badge></td>
                     <td class="text-right">
-                        <form method="POST" action="/admin/rma/{{ $rma->id }}/resolve" data-submit-lock class="inline-flex flex-wrap items-center justify-end gap-1.5">
-                            @csrf
-                            <select name="resolution" aria-label="Phương án xử lý RMA" class="h-[30px] rounded-[4px] border border-[#D0D7DE] bg-white px-2 text-[12px]">
-                                <option value="replace">Đổi linh kiện mới</option>
-                                <option value="refund">Hoàn tiền</option>
-                                <option value="reject">Từ chối</option>
-                            </select>
-                            <label class="inline-flex items-center gap-1 text-[12px]">
-                                <input type="checkbox" name="restock" value="1" class="accent-[#004A85]">
-                                <span>Hoàn kho</span>
-                            </label>
-                            <x-button type="submit" variant="primary" size="sm">Xác nhận</x-button>
-                        </form>
+                        @if ($canApprove)
+                            <form method="POST" action="/admin/rma/{{ $rma->id }}/resolve" data-submit-lock class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                @csrf
+                                <select name="resolution" aria-label="Phương án xử lý RMA" class="h-[30px] rounded-[4px] border border-[#D0D7DE] bg-white px-2 text-[12px]">
+                                    <option value="replace">Đổi linh kiện mới</option>
+                                    <option value="refund">Hoàn tiền</option>
+                                    <option value="reject">Từ chối</option>
+                                </select>
+                                <label class="inline-flex items-center gap-1 text-[12px]">
+                                    <input type="checkbox" name="restock" value="1" class="accent-[#004A85]">
+                                    <span>Hoàn kho</span>
+                                </label>
+                                <x-button type="submit" variant="primary" size="sm">Xác nhận</x-button>
+                            </form>
+                        @else
+                            <span class="text-[12px] text-[#4A5568]">Chỉ xem</span>
+                        @endif
                     </td>
                 </tr>
             @endforeach

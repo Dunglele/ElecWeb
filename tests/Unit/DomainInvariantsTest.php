@@ -171,4 +171,20 @@ class DomainInvariantsTest extends TestCase
         $this->assertFalse($key->belongsToActor('guest_cart', 'user:10', null));
         $this->assertFalse($key->belongsToActor('user', 'user:10', 99));
     }
+
+    public function test_db_backup_and_restore_scripts_enforce_tcp_protocol_umask_and_gzip_gate(): void
+    {
+        $projectRoot = dirname(__DIR__, 2);
+        $backupScript = (string) file_get_contents($projectRoot.'/scripts/db-backup.sh');
+        $restoreScript = (string) file_get_contents($projectRoot.'/scripts/db-restore.sh');
+
+        $this->assertStringContainsString('umask 077', $backupScript);
+        $this->assertStringContainsString('mysqldump --protocol=TCP -h "${DB_HOST_VAL}" -P "${DB_PORT_VAL}"', $backupScript);
+        $this->assertStringContainsString('gzip -t "${TMP_FILE}"', $backupScript);
+        $this->assertStringContainsString('mv -n "${TMP_FILE}" "${OUTPUT_FILE}"', $backupScript);
+
+        $this->assertStringContainsString('gzip -t "${BACKUP_FILE}"', $restoreScript);
+        $this->assertStringContainsString('mysql --protocol=TCP --default-character-set=utf8mb4 -h "${DB_HOST_VAL}" -P "${DB_PORT_VAL}"', $restoreScript);
+        $this->assertStringContainsString('--confirm-restore', $restoreScript);
+    }
 }

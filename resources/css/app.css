@@ -274,9 +274,15 @@ body.ew-scroll-lock {
     animation: ew-pulse 1.6s ease-in-out infinite;
 }
 
+.ew-carousel-fade {
+    transition: opacity 0.18s ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .ew-skeleton {
+    .ew-skeleton,
+    .ew-carousel-fade {
         animation: none;
+        transition: none;
     }
 }
 

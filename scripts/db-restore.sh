@@ -122,7 +122,7 @@ case "${TARGET}" in
       echo "Error: target=host requires local 'mysql' client (connecting to ${DB_HOST_VAL}:${DB_PORT_VAL})." >&2
       exit 1
     fi
-    stream_backup | MYSQL_PWD="${DB_PASS}" mysql --default-character-set=utf8mb4 -h "${DB_HOST_VAL}" -P "${DB_PORT_VAL}" -u "${DB_USER}" "${TARGET_DB}"
+    stream_backup | MYSQL_PWD="${DB_PASS}" mysql --protocol=TCP --default-character-set=utf8mb4 -h "${DB_HOST_VAL}" -P "${DB_PORT_VAL}" -u "${DB_USER}" "${TARGET_DB}"
     ;;
   docker-compose)
     if ! command -v docker >/dev/null 2>&1; then

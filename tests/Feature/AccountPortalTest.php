@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Enums\RfqStatus;
 use App\Events\ProductStockBecameAvailable;
 use App\Jobs\SendWatchlistRestockAlertJob;
+use App\Mail\WatchlistRestockAlertMail;
 use App\Models\Address;
 use App\Models\Bom;
 use App\Models\BomItem;
@@ -30,6 +31,8 @@ use App\Services\Checkout\PoCreditService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
@@ -335,8 +338,48 @@ class AccountPortalTest extends TestCase
         Queue::assertPushed(SendWatchlistRestockAlertJob::class, 1);
         $this->assertNull($watch->fresh()->last_notified_at, 'Must NOT mark notified before queued delivery succeeds.');
 
-        // Execute queued job -> now marks last_notified_at
+        // Execute queued job -> sends real Mailable, deduplicates 2nd execution, and respects atomic lock
+        Mail::fake();
+        $heldLock = Cache::lock("watchlist_restock_send:{$watch->id}", 30);
+        $this->assertTrue($heldLock->get());
+        // Concurrent worker blocked by atomic lock -> 0 emails sent, last_notified_at stays null
         (new SendWatchlistRestockAlertJob($watch->id, $product->id))->handle();
+        Mail::assertNothingSent();
+        $this->assertNull($watch->fresh()->last_notified_at);
+        $heldLock->release();
+
+        // Now lock is free -> sends exactly 1 real WatchlistRestockAlertMail and marks last_notified_at
+        (new SendWatchlistRestockAlertJob($watch->id, $product->id))->handle();
+        Mail::assertSent(WatchlistRestockAlertMail::class, 1);
+        $this->assertNotNull($watch->fresh()->last_notified_at);
+
+        // Second execution within 24h window -> deduplicated (still 1 mail total)
+        (new SendWatchlistRestockAlertJob($watch->id, $product->id))->handle();
+        Mail::assertSent(WatchlistRestockAlertMail::class, 1);
+
+        // Retry safety: if Mail transport throws, last_notified_at MUST stay null and subsequent retry succeeds
+        Watchlist::whereKey($watch->id)->update(['last_notified_at' => null]);
+        $previousMailer = Mail::getFacadeRoot();
+        Mail::swap(new class
+        {
+            public function to(mixed $users): never
+            {
+                throw new \RuntimeException('Simulated SMTP outage');
+            }
+        });
+        $mailFailed = false;
+        try {
+            (new SendWatchlistRestockAlertJob($watch->id, $product->id))->handle();
+        } catch (\RuntimeException) {
+            $mailFailed = true;
+        } finally {
+            Mail::swap($previousMailer);
+        }
+        $this->assertTrue($mailFailed);
+        $this->assertNull($watch->fresh()->last_notified_at, 'Failed mail transport must NOT mark last_notified_at.');
+
+        (new SendWatchlistRestockAlertJob($watch->id, $product->id))->handle();
+        Mail::assertSent(WatchlistRestockAlertMail::class, 2);
         $this->assertNotNull($watch->fresh()->last_notified_at);
 
         $this->actingAs($attacker)->delete("/account/watchlist/{$watch->id}")->assertForbidden();
@@ -519,12 +562,15 @@ class AccountPortalTest extends TestCase
             'customer_reference' => 'U1-U2',
         ]);
 
-        // Attacker blocked
+        // Attacker blocked AND zero orphan evidence files written to private storage!
+        $orphanEvidence = UploadedFile::fake()->create('orphan-attack.jpg', 200, 'image/jpeg');
         $this->actingAs($attacker)->post('/account/rma', [
             'order_code' => 'DH20261201-RMA1',
             'reason' => 'technical_defect',
             'description' => 'Cố tình tạo RMA trái phép lên đơn người khác.',
+            'evidence_files' => [$orphanEvidence],
         ])->assertSessionHasErrors('order_code');
+        $this->assertSame([], Storage::disk('local')->allFiles(), 'Invalid RMA request must NEVER write orphan files to disk.');
 
         // Owner creates RMA for qty=2 with private evidence file
         $evidence = UploadedFile::fake()->create('defect.jpg', 100, 'image/jpeg');
@@ -588,10 +634,76 @@ class AccountPortalTest extends TestCase
             'customer_reference' => '',
         ]);
 
+        $expiredEvidence = UploadedFile::fake()->create('expired-orphan.jpg', 150, 'image/jpeg');
+        $filesBeforeExpired = Storage::disk('local')->allFiles();
         $this->actingAs($owner)->post('/account/rma', [
             'order_code' => 'DH20261001-OLD',
             'reason' => 'technical_defect',
             'description' => 'Đơn đã quá hạn 30 ngày kể từ lúc giao hàng.',
+            'evidence_files' => [$expiredEvidence],
         ])->assertSessionHasErrors('order_code');
+        $this->assertSame($filesBeforeExpired, Storage::disk('local')->allFiles(), 'Expired RMA request must NOT leave orphan evidence files.');
+    }
+
+    public function test_rfq_from_cart_uses_server_owned_active_cart_excludes_saved_and_preserves_cart(): void
+    {
+        $owner = User::factory()->create();
+        $otherUser = User::factory()->create();
+        $products = Product::where('is_active', true)->take(3)->get();
+        $this->assertCount(3, $products);
+
+        // Other user's cart (must NEVER be accessible via arbitrary cart_id!)
+        $otherCart = Cart::create(['user_id' => $otherUser->id, 'status' => 'active', 'currency' => 'VND', 'vat_mode' => 'excl_vat']);
+        CartItem::create([
+            'cart_id' => $otherCart->id,
+            'product_id' => $products[2]->id,
+            'quantity' => 99,
+            'customer_reference' => 'OTHER-SECRET',
+            'saved_for_later' => false,
+        ]);
+
+        // Owner's active cart: 2 active items + 1 saved_for_later item
+        $ownerCart = Cart::create(['user_id' => $owner->id, 'status' => 'active', 'currency' => 'VND', 'vat_mode' => 'excl_vat']);
+        CartItem::create([
+            'cart_id' => $ownerCart->id,
+            'product_id' => $products[0]->id,
+            'quantity' => 5,
+            'customer_reference' => 'U1-MAIN',
+            'saved_for_later' => false,
+        ]);
+        CartItem::create([
+            'cart_id' => $ownerCart->id,
+            'product_id' => $products[1]->id,
+            'quantity' => 10,
+            'customer_reference' => 'R1-R10',
+            'saved_for_later' => false,
+        ]);
+        CartItem::create([
+            'cart_id' => $ownerCart->id,
+            'product_id' => $products[2]->id,
+            'quantity' => 3,
+            'customer_reference' => 'SAVED-LATER',
+            'saved_for_later' => true,
+        ]);
+
+        // Guest cannot access POST /account/quotes/from-cart
+        $this->post('/account/quotes/from-cart')->assertRedirect('/login');
+
+        // Owner posts with spoofed cart_id -> server ignores cart_id, creates multi-line Submitted RFQ from owner's active items, keeps cart intact!
+        $this->actingAs($owner)->post('/account/quotes/from-cart', [
+            'cart_id' => $otherCart->id,
+            'notes' => 'Báo giá đơn phòng thí nghiệm HUIT',
+        ])->assertRedirect('/account/quotes')->assertSessionHas('status');
+
+        $rfq = Rfq::where('user_id', $owner->id)->with('items')->latest('id')->firstOrFail();
+        $this->assertSame(RfqStatus::Submitted, $rfq->status);
+        $this->assertCount(2, $rfq->items);
+        $this->assertSame(5, (int) $rfq->items[0]->requested_qty);
+        $this->assertStringContainsString('U1-MAIN', (string) $rfq->items[0]->notes);
+        $this->assertSame(10, (int) $rfq->items[1]->requested_qty);
+        $this->assertStringContainsString('R1-R10', (string) $rfq->items[1]->notes);
+
+        // Active cart MUST remain completely untouched (all 3 rows intact!)
+        $this->assertSame(3, CartItem::where('cart_id', $ownerCart->id)->count());
     }
 }

@@ -48,6 +48,7 @@ class CatalogQueryService
 
     public function __construct(
         private readonly CategoryTreeService $categoryTree,
+        private readonly ?EngineeringUnitNormalizer $unitNormalizer = null,
     ) {}
 
     /**
@@ -759,14 +760,15 @@ class CatalogQueryService
                 continue;
             }
             $str = trim((string) $rawVal);
-            if ($str === '' || ! is_numeric($str)) {
+            if ($str === '') {
                 continue;
             }
-            $floatVal = (float) $str;
-            if (! is_finite($floatVal)) {
+            $normalizer = $this->unitNormalizer ?? new EngineeringUnitNormalizer;
+            $normalized = $normalizer->tryNormalize($str, $attr->base_unit, $attr->unit);
+            if ($normalized === null) {
                 continue;
             }
-            $parsed[$codeKey] = $str;
+            $parsed[$codeKey] = $normalized;
         }
 
         return $parsed;

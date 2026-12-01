@@ -155,6 +155,7 @@ async function main() {
 
     try {
         // 1. Real Core Web Vitals (LCP, CLS, FCP) on Home, Catalog, PDP
+        await cdp.send('Page.bringToFront');
         const vitals = [];
         for (const t of [
             { key: 'home-1440', path: '/', w: 1440, h: 900 },
@@ -162,15 +163,28 @@ async function main() {
             { key: 'catalog-1440', path: '/c/semiconductors-mcu', w: 1440, h: 900 },
             { key: 'pdp-1440', path: '/p/stmicroelectronics/STLINK-V3MINIE/EW-TLS-STLINK-V3MINIE', w: 1440, h: 900 },
         ]) {
+            await cdp.send('Page.navigate', { url: 'about:blank' });
+            await new Promise((r) => setTimeout(r, 100));
             await cdp.send('Emulation.setDeviceMetricsOverride', { width: t.w, height: t.h, deviceScaleFactor: 1, mobile: t.w < 768 });
             const loaded = waitForLoad(cdp);
             await cdp.send('Page.navigate', { url: `${BASE_URL}${t.path}` });
             await loaded;
-            const v = await cdp.eval(`(() => ({
-                lcpMs: window.__ewVitals.lcpMs,
-                fcpMs: window.__ewVitals.fcpMs,
-                cls: Number(window.__ewVitals.cls.toFixed(4)),
-            }))()`);
+            // Ensure fonts + compositor paint + LCP entry flush in headless mode
+            await cdp.eval(`(async () => {
+                if (document.fonts && document.fonts.ready) await document.fonts.ready;
+                await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            })()`);
+            await cdp.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 10, height: 10, scale: 1 } });
+            await new Promise((r) => setTimeout(r, 150));
+            const v = await cdp.eval(`(() => {
+                const paintFcp = performance.getEntriesByType('paint').find((e) => e.name === 'first-contentful-paint');
+                const fcp = window.__ewVitals.fcpMs ?? (paintFcp ? Math.round(paintFcp.startTime) : null);
+                return {
+                    lcpMs: window.__ewVitals.lcpMs,
+                    fcpMs: fcp,
+                    cls: Number(window.__ewVitals.cls.toFixed(4)),
+                };
+            })()`);
             vitals.push({ key: t.key, ...v });
         }
 

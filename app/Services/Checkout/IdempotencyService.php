@@ -33,7 +33,13 @@ class IdempotencyService
         int $ttlMinutes = 1440,
     ): array {
         $keyHash = hash('sha256', $rawKey);
-        $requestHash = hash('sha256', (string) json_encode($canonicalPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $requestHash = hash(
+            'sha256',
+            (string) json_encode(
+                $this->canonicalizePayload($canonicalPayload),
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+            )
+        );
 
         return DB::transaction(function () use (
             $scope,
@@ -45,15 +51,24 @@ class IdempotencyService
             $operation,
             $ttlMinutes
         ): array {
+            // Non-locking lookup first avoids InnoDB next-key gap locks on missing rows,
+            // preventing 1213 deadlocks when distinct keys insert concurrently for the same actor.
             $existing = IdempotencyKey::query()
                 ->where('scope', $scope)
                 ->where('actor_type', $actorType)
                 ->where('actor_identifier', $actorIdentifier)
                 ->where('key_hash', $keyHash)
-                ->lockForUpdate()
                 ->first();
 
             if ($existing !== null) {
+                if ($existing->status !== 'completed') {
+                    // Row already exists: acquire a record lock (not a gap lock) to serialize with in-flight owner.
+                    $existing = IdempotencyKey::query()
+                        ->whereKey($existing->id)
+                        ->lockForUpdate()
+                        ->firstOrFail();
+                }
+
                 return $this->resolveExisting($existing, $actorType, $actorIdentifier, $userId, $requestHash);
             }
 
@@ -98,7 +113,31 @@ class IdempotencyService
                 'payload' => (array) $record->response_payload,
                 'record' => $record,
             ];
-        });
+        }, 5);
+    }
+
+    /**
+     * Deterministically sort associative array keys recursively so SHA-256 request hashes
+     * stay identical even after snapshots are round-tripped through MySQL JSON columns
+     * (which reorder JSON object keys by key length then lexicographically).
+     */
+    private function canonicalizePayload(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        if (array_is_list($value)) {
+            return array_map(fn (mixed $item): mixed => $this->canonicalizePayload($item), $value);
+        }
+
+        $normalized = [];
+        foreach ($value as $key => $item) {
+            $normalized[(string) $key] = $this->canonicalizePayload($item);
+        }
+        ksort($normalized, SORT_STRING);
+
+        return $normalized;
     }
 
     /**

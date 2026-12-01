@@ -292,9 +292,20 @@
                         <x-button href="/checkout?step=1" variant="cta" size="lg" full-width>
                             Tiến hành thanh toán →
                         </x-button>
-                        <x-button variant="outline" size="md" full-width :disabled="true" title="Gửi yêu cầu báo giá chính thức (RFQ) mở ở GĐ 6">
-                            Gửi yêu cầu báo giá (RFQ — GĐ 6)
-                        </x-button>
+                        @if (auth()->check())
+                            <form method="POST" action="/account/quotes/from-cart" data-submit-lock>
+                                @csrf
+                                <x-button type="submit" variant="outline" size="md" full-width>
+                                    <x-icon name="file-text" size="15" />
+                                    Gửi yêu cầu báo giá (RFQ) từ giỏ hàng
+                                </x-button>
+                            </form>
+                        @else
+                            <x-button href="/login?redirect=%2Fcart" variant="outline" size="md" full-width>
+                                <x-icon name="file-text" size="15" />
+                                Đăng nhập để gửi yêu cầu báo giá (RFQ)
+                            </x-button>
+                        @endif
                     </div>
                 </div>
             </aside>

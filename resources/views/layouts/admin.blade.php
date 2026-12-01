@@ -103,11 +103,22 @@
             </ul>
         </nav>
 
-        <div class="border-t border-white/15 p-2">
-            <a href="/" class="ew-admin-nav-link flex items-center gap-2 rounded-[4px] px-2.5 py-2 text-[12.5px] text-white/80 hover:bg-white/10 hover:text-white">
+        <div class="border-t border-white/15 p-2 space-y-1">
+            <a href="/" class="ew-admin-nav-link flex min-h-[44px] items-center gap-2 rounded-[4px] px-2.5 text-[12.5px] text-white/80 hover:bg-white/10 hover:text-white">
                 <x-icon name="chevron-left" size="15" />
                 <span class="ew-sidebar-label">{{ __('ui.admin.back_to_store') }}</span>
             </a>
+            <form method="POST" action="/admin/logout">
+                @csrf
+                <button
+                    type="submit"
+                    data-logout-button="admin-sidebar"
+                    class="ew-admin-nav-link flex w-full min-h-[44px] items-center gap-2 rounded-[4px] px-2.5 text-[12.5px] font-semibold text-[#FCA5A5] hover:bg-white/10 hover:text-white cursor-pointer"
+                >
+                    <x-icon name="lock" size="15" class="shrink-0" />
+                    <span class="ew-sidebar-label">Đăng xuất</span>
+                </button>
+            </form>
         </div>
     </aside>
 
@@ -168,6 +179,16 @@
                     <span class="inline-flex h-8 w-8 items-center justify-center rounded-[4px] bg-[#004A85] text-[12px] font-bold text-white">
                         {{ strtoupper(substr($adminName, 0, 2)) }}
                     </span>
+                    <form method="POST" action="/admin/logout" class="inline-flex">
+                        @csrf
+                        <button
+                            type="submit"
+                            data-logout-button="admin-header"
+                            class="inline-flex min-h-[44px] items-center rounded-[4px] border border-[#D0D7DE] bg-white px-2.5 text-[12.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
+                        >
+                            Đăng xuất
+                        </button>
+                    </form>
                 </div>
             </div>
         </header>
@@ -206,11 +227,21 @@
                 </div>
             @endif
         @endforeach
-        <div class="border-t border-[#D0D7DE] pt-2">
+        <div class="border-t border-[#D0D7DE] pt-2 space-y-1.5">
             <a href="/" class="flex min-h-[44px] items-center gap-2 rounded-[4px] px-3 text-[13.5px] font-medium text-[#004A85]">
                 <x-icon name="chevron-left" size="16" />
                 <span>{{ __('ui.admin.back_to_store') }}</span>
             </a>
+            <form method="POST" action="/admin/logout">
+                @csrf
+                <button
+                    type="submit"
+                    data-logout-button="admin-drawer"
+                    class="flex w-full min-h-[44px] items-center justify-center rounded-[4px] border border-[#B91C1C]/35 bg-[#FEE2E2]/60 px-3 text-[13.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
+                >
+                    Đăng xuất
+                </button>
+            </form>
         </div>
     </nav>
 </x-drawer>

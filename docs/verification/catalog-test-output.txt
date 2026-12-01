@@ -1,0 +1,59 @@
+PHPUnit 12.5.33 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.5.9
+Configuration: /home/qdung/Desktop/BaoCao_MaNguonMo/project/ElecWeb/phpunit.xml
+
+Time: 00:44.194, Memory: 107.00 MB
+
+[4mAccount Portal (Tests\Feature\AccountPortal)[0m
+[32m ✔ [0mUnauthenticated users are redirected to login
+[32m ✔ [0mAll nine account menus render 200 for authenticated user
+[32m ✔ [0mProfile update huit verification never auto approves and private document download is authorized
+[32m ✔ [0mOrders cancel reuses core transition blocks paid releases po credit and reorder guards aggregate stock
+[32m ✔ [0mAddresses vat profiles boms watchlist queued job and idor guards
+[32m ✔ [0mRfq validates approved price moq aggregate sku checkout draft and idempotent conversion
+[32m ✔ [0mRma locks in tx enforces window cumulative limit and authorized evidence download
+[32m ✔ [0mRfq from cart uses server owned active cart excludes saved and preserves cart
+
+[4mBackoffice Modules (Tests\Feature\BackofficeModules)[0m
+[32m ✔ [0mRbac blocks guests non admins and unauthorized admin writes
+[32m ✔ [0mProduct crud bulk price bcmath cross references and csv xlsx import export
+[32m ✔ [0mImport enforces per row update permission and si unit normalization
+[32m ✔ [0mTaxonomy update reparent cycle schema sync safe delete and promo cms crud
+[32m ✔ [0mRbac roles crud staff assignment and last super admin guard
+[32m ✔ [0mRfq per item pdf mail rma explicit transitions work records and b2b verification
+[32m ✔ [0mPo credit limit management guards rbac verified accounts credit used and audit
+[32m ✔ [0mCms storefront consumers visibility draft future guard url validation and xss sanitization
+[32m ✔ [0mRuntime settings cache invalidation bounds view sharing and no secret disclosure
+
+[4mStorefront Catalog (Tests\Feature\StorefrontCatalog)[0m
+[32m ✔ [0mHomepage renders with root categories descendant counts featured products and plain nav array
+[32m ✔ [0mPredictive search returns phase 2 json contract with partial mpn category scope and vat sync
+[32m ✔ [0mCategory parent filters all descendants and rejects mismatched child
+[32m ✔ [0mParametric filtering combines three numeric filters enum attrs toggles and chips
+[32m ✔ [0mNumeric attribute sorting orders 100nf before 10uf and supports standard sorts
+[32m ✔ [0mPagination whitelists 25 50 100 and preserves query string
+[32m ✔ [0mInvalid filters and sql injection payloads are safely ignored
+[32m ✔ [0mProduct detail validates canonical triple handles slash mpn and returns 404 on mismatch
+[32m ✔ [0mBrands directory and brand catalog routes work and 404 on unknown
+[32m ✔ [0mPreferences endpoint and middleware enforce whitelist and persist cookie and session
+[32m ✔ [0mDev only ui kit route seo metadata and cart count sharing
+[32m ✔ [0mPrice sort uses authoritative moq tier price when base price differs from tier price
+[32m ✔ [0mInactive brand products are hidden from home catalog and predictive search
+[32m ✔ [0mFacet counts apply other active filters while excluding current facet
+
+[4mTools And Bom (Tests\Feature\ToolsAndBom)[0m
+[32m ✔ [0mCompare supports two to five products and caps at five
+[32m ✔ [0mBom csv import matching cross reference multiplier save share export and cart push
+[32m ✔ [0mBom import rejects disallowed file extensions
+[32m ✔ [0mTools track order and support ticket flows work
+[32m ✔ [0mBom import handles missing optional col params and rejects oversize and malformed xlsx
+[32m ✔ [0mBom packaging prefers minimal moq variant and quotes effective moq quantity
+[32m ✔ [0mBom push to cart checks aggregate sku stock and rolls back without lowering existing cart
+[32m ✔ [0mBom rejects non positive decimal scientific and overflow quantities
+[32m ✔ [0mBom dompdf export renders all rows without truncating at 40
+
+[30;42mOK (40 tests, 868 assertions)[0m
+{"tool":"phpunit","result":"passed","tests":40,"passed":40,"assertions":868,"duration_ms":44194}
+
+EXIT_CODE=0

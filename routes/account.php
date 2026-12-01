@@ -39,6 +39,7 @@ Route::middleware('auth')->prefix('account')->name('account.')->group(function (
     // 5. Quotes (RFQ)
     Route::get('/quotes', [QuoteController::class, 'index'])->name('quotes.index');
     Route::post('/quotes', [QuoteController::class, 'store'])->name('quotes.store');
+    Route::post('/quotes/from-cart', [QuoteController::class, 'storeFromCart'])->name('quotes.from-cart');
     Route::post('/quotes/{rfq}/convert', [QuoteController::class, 'convert'])->whereNumber('rfq')->name('quotes.convert');
 
     // 6. Addresses & VAT Profiles

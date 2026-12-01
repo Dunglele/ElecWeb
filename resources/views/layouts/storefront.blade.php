@@ -228,13 +228,34 @@
 
                 {{-- Account / BOM / Cart Actions --}}
                 <div class="order-2 flex items-center gap-1.5 sm:gap-2 lg:order-3">
-                    <a
-                        href="{{ $userName ? '/account' : '/login' }}"
-                        class="inline-flex h-[44px] items-center gap-1.5 rounded-[4px] px-2.5 text-[13px] font-medium text-[#1A202C] hover:bg-[#F4F6F9] lg:h-[38px]"
-                    >
-                        <x-icon name="user" size="18" class="text-[#004A85]" />
-                        <span class="hidden md:inline max-w-[130px] truncate">{{ $userName ?: __('ui.header.login_register') }}</span>
-                    </a>
+                    @if (auth()->check())
+                        <a
+                            href="/account"
+                            class="inline-flex min-h-[44px] items-center gap-1.5 rounded-[4px] px-2.5 text-[13px] font-medium text-[#1A202C] hover:bg-[#F4F6F9]"
+                        >
+                            <x-icon name="user" size="18" class="text-[#004A85]" />
+                            <span class="hidden md:inline max-w-[130px] truncate">{{ $userName ?: 'Tài khoản' }}</span>
+                        </a>
+                        <!-- Khong dung button logout cho mobile tren thanh storefront, vi da co -->
+                        <!-- <form method="POST" action="/logout" class="inline-flex">
+                            @csrf
+                            <button
+                                type="submit"
+                                data-logout-button="header"
+                                class="inline-flex min-h-[38px] items-center gap-1 rounded-[4px] border border-[#D0D7DE] bg-white px-2.5 text-[12.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
+                            >
+                                <span>Đăng xuất</span>
+                            </button>
+                        </form> -->
+                    @else
+                        <a
+                            href="/login"
+                            class="inline-flex min-h-[44px] items-center gap-1.5 rounded-[4px] px-2.5 text-[13px] font-medium text-[#1A202C] hover:bg-[#F4F6F9]"
+                        >
+                            <x-icon name="user" size="18" class="text-[#004A85]" />
+                            <span class="hidden md:inline max-w-[130px] truncate">{{ __('ui.header.login_register') }}</span>
+                        </a>
+                    @endif
 
                     <a
                         href="/bom"
@@ -353,9 +374,26 @@
                 </ul>
             </div>
 
+            
+
             <div class="border-t border-[#D0D7DE] pt-3 space-y-1">
                 <a href="/track-order" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[13.5px] text-[#4A5568] hover:bg-[#F4F6F9]">{{ __('ui.utility.track_order') }}</a>
                 <a href="/support" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[13.5px] text-[#4A5568] hover:bg-[#F4F6F9]">{{ __('ui.utility.support') }}</a>
+                @if (auth()->check())
+                    <a href="/account" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[13.5px] font-semibold text-[#004A85] hover:bg-[#EBF3FA]">Tài khoản ({{ $userName ?: 'Thành viên' }})</a>
+                    <form method="POST" action="/logout" class="pt-1">
+                        @csrf
+                        <button
+                            type="submit"
+                            data-logout-button="mobile-drawer"
+                            class="flex w-full min-h-[44px] items-center justify-center rounded-[4px] border border-[#B91C1C]/35 bg-[#FEE2E2]/60 px-3 text-[13.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
+                        >
+                            Đăng xuất
+                        </button>
+                    </form>
+                @else
+                    <a href="/login" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[13.5px] font-semibold text-[#004A85] hover:bg-[#EBF3FA]">{{ __('ui.header.login_register') }}</a>
+                @endif
             </div>
         </nav>
     </x-drawer>

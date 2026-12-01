@@ -6,6 +6,8 @@
     $boardMultiplier = (int) old('board_multiplier', $bom->board_multiplier ?? 1);
     if ($boardMultiplier < 1) $boardMultiplier = 1;
     $isReadOnly = (bool) ($isReadOnly ?? false);
+    $prefillMpn = is_scalar($m = request()->query('mpn', '')) ? trim((string) $m) : '';
+    $prefillRawLines = old('raw_lines', $prefillMpn !== '' ? "{$prefillMpn}, 1, U1" : '');
 @endphp
 
 @extends('layouts.storefront', [
@@ -62,7 +64,7 @@
                             rows="3"
                             placeholder="STM32F103C8T6, 2, U1-U2&#10;RC0805FR-0710KL, 20, R1-R20"
                             class="w-full rounded-[4px] border border-[#D0D7DE] p-2 ew-mono text-[12.5px]"
-                        >{{ old('raw_lines') }}</textarea>
+                        >{{ $prefillRawLines }}</textarea>
                     </div>
                 </div>
 

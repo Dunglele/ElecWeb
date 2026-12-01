@@ -3,6 +3,8 @@
     $categories = $categories ?? collect();
     $attributes = $attributes ?? collect();
     $brands = $brands ?? collect();
+    $adminUser = auth()->user();
+    $can = static fn (string $perm): bool => $adminUser !== null && method_exists($adminUser, 'hasPermission') && $adminUser->hasPermission($perm);
 @endphp
 
 @extends('layouts.admin', [
@@ -47,7 +49,7 @@
 
         <x-table caption="Khuôn mẫu thuộc tính Parametric">
             <x-slot:head>
-                <tr><th>Mã (code)</th><th>Tên thông số</th><th>Đơn vị</th><th>Kiểu dữ liệu / Lọc</th><th>Sortable</th></tr>
+                <tr><th>Mã (code)</th><th>Tên thông số</th><th>Đơn vị</th><th>Kiểu dữ liệu / Lọc</th><th>Sortable</th><th class="text-right">Thao tác</th></tr>
             </x-slot:head>
             @foreach ($attributes as $attr)
                 <tr>
@@ -56,6 +58,29 @@
                     <td class="ew-mono">{{ $attr->unit ?: '—' }}</td>
                     <td class="ew-mono text-[12px]">{{ $attr->data_type }} / {{ $attr->filter_type }}</td>
                     <td><x-badge :variant="$attr->is_sortable ? 'in-stock' : 'neutral'">{{ $attr->is_sortable ? 'Có' : 'Không' }}</x-badge></td>
+                    <td class="text-right whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1.5 justify-end">
+                            <details class="inline-block text-left">
+                                <summary class="cursor-pointer rounded-[4px] border border-[#D0D7DE] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#004A85] hover:bg-[#F4F6F9]">Sửa</summary>
+                                <form method="POST" action="/admin/attributes/{{ $attr->id }}" data-submit-lock class="mt-2 min-w-[260px] rounded-[4px] border border-[#D0D7DE] bg-[#F4F6F9] p-3 space-y-2">
+                                    @csrf
+                                    @method('PUT')
+                                    <x-input name="code" label="Code" :value="$attr->code" :mono="true" :required="true" />
+                                    <x-input name="name" label="Tên thông số" :value="$attr->name" :required="true" />
+                                    <x-input name="unit" label="Đơn vị" :value="$attr->unit" :mono="true" />
+                                    <x-select name="data_type" label="Kiểu dữ liệu" :selected="$attr->data_type" :options="['numeric' => 'numeric', 'string' => 'string', 'boolean' => 'boolean', 'range' => 'range']" :required="true" />
+                                    <x-select name="filter_type" label="Kiểu lọc" :selected="$attr->filter_type" :options="['multi_select' => 'multi_select', 'range' => 'range', 'toggle' => 'toggle']" :required="true" />
+                                    <x-checkbox name="is_sortable" value="1" label="Sortable" :checked="(bool) $attr->is_sortable" />
+                                    <x-button type="submit" variant="primary" size="sm" full-width>Lưu thay đổi</x-button>
+                                </form>
+                            </details>
+                            <form method="POST" action="/admin/attributes/{{ $attr->id }}" data-submit-lock class="inline">
+                                @csrf
+                                @method('DELETE')
+                                <x-button type="submit" variant="danger" size="sm">Xóa</x-button>
+                            </form>
+                        </div>
+                    </td>
                 </tr>
             @endforeach
         </x-table>
@@ -76,7 +101,7 @@
 
         <x-table caption="Danh sách nhà sản xuất">
             <x-slot:head>
-                <tr><th>Mã</th><th>Tên nhà sản xuất</th><th>Slug</th><th>Quốc gia</th><th>Nổi bật</th></tr>
+                <tr><th>Mã</th><th>Tên nhà sản xuất</th><th>Slug</th><th>Quốc gia</th><th>Nổi bật</th><th class="text-right">Thao tác</th></tr>
             </x-slot:head>
             @foreach ($brands as $b)
                 <tr>
@@ -85,6 +110,28 @@
                     <td class="ew-mono text-[12px] text-[#4A5568]">{{ $b->slug }}</td>
                     <td>{{ $b->country ?: '—' }}</td>
                     <td><x-badge :variant="$b->is_featured ? 'in-stock' : 'neutral'">{{ $b->is_featured ? 'Featured' : 'Normal' }}</x-badge></td>
+                    <td class="text-right whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1.5 justify-end">
+                            <details class="inline-block text-left">
+                                <summary class="cursor-pointer rounded-[4px] border border-[#D0D7DE] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#004A85] hover:bg-[#F4F6F9]">Sửa</summary>
+                                <form method="POST" action="/admin/brands/{{ $b->id }}" data-submit-lock class="mt-2 min-w-[260px] rounded-[4px] border border-[#D0D7DE] bg-[#F4F6F9] p-3 space-y-2">
+                                    @csrf
+                                    @method('PUT')
+                                    <x-input name="code" label="Mã hãng" :value="$b->code" :mono="true" :required="true" />
+                                    <x-input name="name" label="Tên hãng" :value="$b->name" :required="true" />
+                                    <x-input name="country" label="Quốc gia" :value="$b->country" />
+                                    <x-input name="website_url" type="url" label="Website" :value="$b->website_url" />
+                                    <x-checkbox name="is_featured" value="1" label="Featured" :checked="(bool) $b->is_featured" />
+                                    <x-button type="submit" variant="primary" size="sm" full-width>Lưu hãng</x-button>
+                                </form>
+                            </details>
+                            <form method="POST" action="/admin/brands/{{ $b->id }}" data-submit-lock class="inline">
+                                @csrf
+                                @method('DELETE')
+                                <x-button type="submit" variant="danger" size="sm">Xóa</x-button>
+                            </form>
+                        </div>
+                    </td>
                 </tr>
             @endforeach
         </x-table>
@@ -104,15 +151,62 @@
 
         <x-table caption="Cây danh mục linh kiện">
             <x-slot:head>
-                <tr><th>Mã</th><th>Tên danh mục</th><th>Slug</th><th>Cấp</th><th class="text-right">Số SKU</th></tr>
+                <tr><th>Mã</th><th>Tên danh mục</th><th>Slug</th><th>Cấp</th><th class="text-right">Số SKU</th><th class="text-right">Thao tác</th></tr>
             </x-slot:head>
             @foreach ($categories as $c)
+                @php
+                    $attachedAttrIds = $c->relationLoaded('attributes') ? $c->attributes->pluck('id')->all() : [];
+                    $parentOptions = $categories->where('id', '!=', $c->id)->pluck('name', 'id')->all();
+                @endphp
                 <tr>
                     <td class="ew-mono font-semibold">{{ $c->code }}</td>
                     <td class="font-semibold text-[#004A85]">{{ str_repeat('— ', (int) ($c->level ?? 0)) }}{{ $c->name }}</td>
                     <td class="ew-mono text-[12px] text-[#4A5568]">{{ $c->slug }}</td>
                     <td class="ew-mono">Level {{ $c->level ?? 0 }}</td>
                     <td class="text-right ew-mono">{{ number_format((int) ($c->products_count ?? 0)) }}</td>
+                    <td class="text-right whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1.5 justify-end">
+                            <details class="inline-block text-left">
+                                <summary class="cursor-pointer rounded-[4px] border border-[#D0D7DE] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#004A85] hover:bg-[#F4F6F9]">Sửa / Schema</summary>
+                                <div class="mt-2 min-w-[290px] rounded-[4px] border border-[#D0D7DE] bg-[#F4F6F9] p-3 space-y-3">
+                                    <form method="POST" action="/admin/categories/{{ $c->id }}" data-submit-lock class="space-y-2">
+                                        @csrf
+                                        @method('PUT')
+                                        <p class="text-[12px] font-semibold text-[#003366]">Cập nhật danh mục</p>
+                                        <x-select name="parent_id" label="Danh mục cha" placeholder="— Danh mục gốc —" :selected="$c->parent_id" :options="$parentOptions" />
+                                        <x-input name="code" label="Mã" :value="$c->code" :mono="true" :required="true" />
+                                        <x-input name="name" label="Tên danh mục" :value="$c->name" :required="true" />
+                                        <x-input name="slug" label="Slug" :value="$c->slug" :mono="true" />
+                                        <x-button type="submit" variant="primary" size="sm" full-width>Lưu danh mục</x-button>
+                                    </form>
+                                    @if ($attributes->isNotEmpty())
+                                        <form method="POST" action="/admin/categories/{{ $c->id }}/attributes" data-submit-lock class="border-t border-[#D0D7DE] pt-2.5 space-y-2">
+                                            @csrf
+                                            <p class="text-[12px] font-semibold text-[#003366]">Khuôn mẫu thông số (Schema)</p>
+                                            <div class="max-h-36 overflow-y-auto space-y-1.5 rounded-[4px] border border-[#D0D7DE] bg-white p-2">
+                                                @foreach ($attributes as $idx => $a)
+                                                    <label class="flex items-center gap-2 text-[12px] text-[#1A202C]">
+                                                        <input type="checkbox" name="schema[{{ $idx }}][attribute_id]" value="{{ $a->id }}" @checked(in_array($a->id, $attachedAttrIds, true)) class="h-4 w-4 accent-[#004A85]" />
+                                                        <span class="ew-mono text-[11.5px]">{{ $a->code }}</span>
+                                                        <span class="text-[#4A5568]">({{ $a->name }})</span>
+                                                        <input type="hidden" name="schema[{{ $idx }}][is_filterable]" value="1" />
+                                                        <input type="hidden" name="schema[{{ $idx }}][show_in_table]" value="1" />
+                                                        <input type="hidden" name="schema[{{ $idx }}][display_order]" value="{{ $idx }}" />
+                                                    </label>
+                                                @endforeach
+                                            </div>
+                                            <x-button type="submit" variant="secondary" size="sm" full-width>Đồng bộ Schema</x-button>
+                                        </form>
+                                    @endif
+                                </div>
+                            </details>
+                            <form method="POST" action="/admin/categories/{{ $c->id }}" data-submit-lock class="inline">
+                                @csrf
+                                @method('DELETE')
+                                <x-button type="submit" variant="danger" size="sm">Xóa</x-button>
+                            </form>
+                        </div>
+                    </td>
                 </tr>
             @endforeach
         </x-table>

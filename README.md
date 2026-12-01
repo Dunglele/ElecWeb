@@ -32,18 +32,22 @@ Thiết lập mật khẩu ngẫu nhiên cục bộ cho `DB_PASSWORD` và `DB_RO
 
 ## 3. Hai chế độ Docker MySQL 8.4
 
-### Chế độ 1 (Chính — Laravel chạy trên host, MySQL 8.4 chạy trong Docker)
+### Chế độ 1 (Chính — Laravel chạy trên host / Lerd, MySQL 8.4 chạy trong Docker)
 
-- MySQL 8.4 ánh xạ loopback `127.0.0.1:3307 -> 3306`, có persistent volume `elecweb_huit_mysql_data`, healthcheck và app user riêng (`DB_USERNAME=elecweb_app`, tách khỏi `root`).
-- Cấu hình `.env`:
+- MySQL 8.4 ánh xạ cục bộ `${DB_BIND_HOST:-127.0.0.1}:${DB_HOST_PORT:-3307} -> 3306` (không mở `0.0.0.0` ra mạng công cộng), có persistent volume `elecweb_huit_mysql_data`, healthcheck và app user riêng (`DB_USERNAME=elecweb_app`, tách khỏi `root`).
+- Cấu hình `.env` trên máy phát triển chuẩn (PHP chạy trực tiếp trên host):
   ```env
   DB_CONNECTION=mysql
   DB_HOST=127.0.0.1
   DB_PORT=3307
+  DB_BIND_HOST=127.0.0.1
+  DB_HOST_PORT=3307
   DB_DATABASE=elecweb_huit
   DB_TEST_DATABASE=elecweb_huit_testing
   DB_USERNAME=elecweb_app
+  DB_BACKUP_TARGET=docker-compose
   ```
+- **Lưu ý khi dùng Lerd (`lerd-php85-fpm` chạy trong Podman) kết nối tới Docker Desktop MySQL:** bên trong container PHP, `127.0.0.1` là chính container PHP còn `host.containers.internal` trỏ tới interface nội bộ không định tuyến `lerd0` (`192.0.2.1`). Có thể cấu hình `DB_BIND_HOST=192.0.2.1`, `DB_HOST=host.containers.internal`, `DB_PORT=3308`, `DB_HOST_PORT=3308` để cả host và Nginx/PHP-FPM truy cập Docker MySQL mà không bind public `0.0.0.0`.
 - Khởi chạy MySQL 8.4 và kiểm tra healthy:
   ```bash
   docker compose up -d mysql
@@ -101,12 +105,22 @@ Script yêu cầu chọn tường minh mục tiêu thực thi qua `--target=host
   ```bash
   php artisan test
   ```
-- Khi chạy kiểm thử transactions/locks/constraints trên **MySQL 8.4 thực**, luôn trỏ vào DB test riêng `elecweb_huit_testing` (khởi tạo bởi `docker/mysql/init/01-create-test-db.sh`), không trỏ vào `elecweb_huit`:
+- Khi chạy kiểm thử transactions/locks/constraints trên **MySQL 8.4 thực**, luôn dùng cấu hình `phpunit.mysql.xml` để trỏ tuyệt đối vào DB test riêng `elecweb_huit_testing` (khởi tạo bởi `docker/mysql/init/01-create-test-db.sh`), không bao giờ chạm `elecweb_huit`:
   ```bash
-  DB_CONNECTION=mysql_testing php artisan test
+  ./vendor/bin/phpunit -c phpunit.mysql.xml
   ```
 
-## 7. Tài liệu Kiến trúc (ADR)
+## 7. Tài khoản Đăng nhập Thử (CHỈ dùng cho Môi trường Local Demo)
+
+> **Cảnh báo bảo mật:** Các tài khoản dưới đây được tạo riêng trên database cục bộ `elecweb_huit` (Docker MySQL 8.4) phục vụ kiểm thử/demo tại chỗ. **Tuyệt đối KHÔNG seed hoặc sử dụng các mật khẩu này ở môi trường production/staging.**
+
+| Vai trò | Email | Mật khẩu | URL Đăng nhập | Ghi chú |
+|---|---|---|---|---|
+| **Khách hàng thường** (`individual`) | `demo.customer@elecweb-huit.test` | `ElecDemo#Cust2026!` | `http://elecweb-huit.test/login` *(hoặc `http://127.0.0.1:8000/login`)* | Đã xác thực email, không bật 2FA, bị chặn `403` tại `/admin` |
+| **Quản trị Super Admin** (`super_admin`) | `demo.admin@elecweb-huit.test` | `ElecDemo#Admin2026!` | `http://elecweb-huit.test/admin/login` *(hoặc `http://127.0.0.1:8000/admin/login`)* | Đã xác thực email, không bật 2FA, toàn quyền `/admin`, `/admin/orders`, `/admin/inventory` |
+
+## 8. Tài liệu Kiến trúc (ADR) & Xác minh
 
 - [ADR-0001: Mô hình kho giữ chỗ (Reserved Stock Model)](docs/adr/ADR-0001-reserved-stock-model.md)
 - [ADR-0002: State Machine, Pricing Snapshots, Idempotency & Ma trận RBAC](docs/adr/ADR-0002-state-machines-snapshots-idempotency-rbac.md)
+- [Báo cáo Migrate Docker MySQL 8.4](docs/verification/docker-migration.md)

@@ -139,12 +139,36 @@ class CDPClient {
             Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 },
             ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
             ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
+            Home: { key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 },
+            End: { key: 'End', code: 'End', windowsVirtualKeyCode: 35 },
         };
         const def = keyMap[key] || { key, code: key, windowsVirtualKeyCode: 0 };
         const modifiers = shift ? 8 : 0; // 8 = Shift
         await this.send('Input.dispatchKeyEvent', { type: 'keyDown', ...def, modifiers });
         await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...def, modifiers });
         await new Promise((r) => setTimeout(r, 80));
+    }
+
+    /** Real horizontal pointer drag swipe using CDP mouse events on non-interactive area */
+    async realSwipe(selector, dx = -90) {
+        const box = await this.eval(`(() => {
+            const el = document.querySelector(${JSON.stringify(selector)});
+            if (!el) return null;
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            const r = el.getBoundingClientRect();
+            return { x: r.left + r.width * 0.72, y: r.top + 26, w: r.width, h: r.height };
+        })()`);
+        if (!box || box.w === 0 || box.h === 0) {
+            throw new Error(`Element not visible for realSwipe: ${selector}`);
+        }
+        const x1 = box.x;
+        const x2 = box.x + dx;
+        await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1, y: box.y });
+        await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x1, y: box.y, button: 'left', clickCount: 1 });
+        await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: (x1 + x2) / 2, y: box.y, buttons: 1 });
+        await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x2, y: box.y, buttons: 1 });
+        await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x2, y: box.y, button: 'left', clickCount: 1 });
+        await new Promise((r) => setTimeout(r, 150));
     }
 }
 
@@ -342,6 +366,133 @@ async function main() {
         const drawerClosed = await cdp.eval(`document.getElementById('ew-catalog-filter-drawer').classList.contains('hidden')`);
         realInputChecks.mobileFilterDrawerRealInput = Boolean(drawerOpen && drawerFocusInside && drawerClosed);
 
+        // E. Homepage Carousel: Placement above Hero + 6-viewport (+125% text zoom) height/heroTop stability + real Click/Key/Focus-preservation/Swipe
+        const carouselStability = [];
+        let carouselAboveHeroAll = true;
+        let carouselNoClipAll = true;
+        for (const vp of [...VIEWPORTS, { w: 360, h: 800, textZoomPct: 125 }]) {
+            await cdp.send('Emulation.setDeviceMetricsOverride', {
+                width: vp.w,
+                height: vp.h,
+                deviceScaleFactor: 1,
+                mobile: vp.w < 768,
+            });
+            loaded = waitForLoad(cdp);
+            await cdp.send('Page.navigate', { url: `${BASE_URL}/` });
+            await loaded;
+            if (vp.textZoomPct) {
+                await cdp.eval(`document.documentElement.style.fontSize = '${vp.textZoomPct}%'`);
+                await new Promise((r) => setTimeout(r, 100));
+            }
+            const slideMetrics = [];
+            for (let s = 0; s < 3; s++) {
+                await cdp.realClick(`[data-carousel-dot="${s}"]`);
+                const m = await cdp.eval(`(() => {
+                    const c = document.querySelector('[data-carousel]');
+                    const vpEl = document.querySelector('[data-carousel-viewport]');
+                    const hero = document.querySelector('h1')?.closest('section');
+                    const slides = Array.from(document.querySelectorAll('[data-carousel-slide]'));
+                    const active = slides[${s}];
+                    const cRect = c.getBoundingClientRect();
+                    const vpRect = vpEl.getBoundingClientRect();
+                    const hRect = hero ? hero.getBoundingClientRect() : null;
+                    return {
+                        activeIdx: slides.findIndex((x) => x.getAttribute('aria-hidden') === 'false' && !x.inert),
+                        vpHeight: Math.round(vpRect.height * 100) / 100,
+                        heroTop: hRect ? Math.round(hRect.top * 100) / 100 : null,
+                        aboveHero: hRect ? cRect.bottom <= hRect.top + 1 : false,
+                        clipped: active.scrollHeight > active.clientHeight + 2,
+                    };
+                })()`);
+                slideMetrics.push(m);
+                if (!m.aboveHero) carouselAboveHeroAll = false;
+                if (m.clipped) carouselNoClipAll = false;
+            }
+            const heights = slideMetrics.map((m) => m.vpHeight);
+            const heroTops = slideMetrics.map((m) => m.heroTop);
+            const heightDelta = Math.round((Math.max(...heights) - Math.min(...heights)) * 100) / 100;
+            const heroTopDelta = Math.round((Math.max(...heroTops) - Math.min(...heroTops)) * 100) / 100;
+            carouselStability.push({
+                viewport: vp.textZoomPct ? `${vp.w}-zoom${vp.textZoomPct}` : String(vp.w),
+                vpHeights: heights,
+                heightDelta,
+                heroTops,
+                heroTopDelta,
+                stable: heightDelta === 0 && heroTopDelta === 0,
+            });
+        }
+
+        // Real Focus Preservation & Keyboard/Swipe Regression at 1440px
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+        loaded = waitForLoad(cdp);
+        await cdp.send('Page.navigate', { url: `${BASE_URL}/` });
+        await loaded;
+
+        // Focus carousel root, then real Tab into Slide 1 primary CTA
+        await cdp.eval(`document.querySelector('[data-carousel]').focus()`);
+        await cdp.realKey('Tab');
+        const focusedSlide1Cta = await cdp.eval(`(() => {
+            const s0 = document.querySelectorAll('[data-carousel-slide]')[0];
+            return s0.contains(document.activeElement) && document.activeElement.getAttribute('href') === '/search';
+        })()`);
+
+        // Real ArrowRight while focused on Slide 1 CTA -> must move focus to visible Slide 2 CTA & inert Slide 1
+        await cdp.realKey('ArrowRight');
+        const afterArrowRight = await cdp.eval(`(() => {
+            const slides = document.querySelectorAll('[data-carousel-slide]');
+            return slides[1].getAttribute('aria-hidden') === 'false'
+                && !slides[1].inert
+                && slides[0].inert
+                && slides[0].getAttribute('aria-hidden') === 'true'
+                && slides[1].contains(document.activeElement)
+                && document.activeElement.getAttribute('href') === '/bom';
+        })()`);
+
+        // Real End -> Slide 3 CTA focused
+        await cdp.realKey('End');
+        const afterEnd = await cdp.eval(`(() => {
+            const slides = document.querySelectorAll('[data-carousel-slide]');
+            return slides[2].getAttribute('aria-hidden') === 'false'
+                && slides[2].contains(document.activeElement)
+                && document.activeElement.getAttribute('href') === '/tools';
+        })()`);
+
+        // Real Home -> Slide 1 CTA focused
+        await cdp.realKey('Home');
+        const afterHome = await cdp.eval(`(() => {
+            const slides = document.querySelectorAll('[data-carousel-slide]');
+            return slides[0].getAttribute('aria-hidden') === 'false'
+                && slides[0].contains(document.activeElement)
+                && document.activeElement.getAttribute('href') === '/search';
+        })()`);
+
+        // Real Tab traversal must never enter inert/hidden slides
+        let tabEnteredHiddenSlide = false;
+        for (let t = 0; t < 8; t++) {
+            await cdp.realKey('Tab');
+            const inHidden = await cdp.eval(`(() => {
+                const el = document.activeElement;
+                const slide = el?.closest?.('[data-carousel-slide]');
+                return Boolean(slide && (slide.inert || slide.getAttribute('aria-hidden') === 'true'));
+            })()`);
+            if (inHidden) tabEnteredHiddenSlide = true;
+        }
+
+        // Real Prev/Next click + Real pointer drag swipe
+        await cdp.realClick('[data-carousel-next]');
+        const afterNextClick = await cdp.eval(`document.querySelectorAll('[data-carousel-slide]')[1].getAttribute('aria-hidden') === 'false'`);
+        await cdp.realClick('[data-carousel-prev]');
+        const afterPrevClick = await cdp.eval(`document.querySelectorAll('[data-carousel-slide]')[0].getAttribute('aria-hidden') === 'false'`);
+        await cdp.realSwipe('[data-carousel-viewport]', -100);
+        const afterSwipeLeft = await cdp.eval(`document.querySelectorAll('[data-carousel-slide]')[1].getAttribute('aria-hidden') === 'false'`);
+        await cdp.realClick('[data-carousel-dot="0"]');
+
+        realInputChecks.carouselAboveHeroAllViewports = carouselAboveHeroAll;
+        realInputChecks.carouselNoTextClipAllViewports = carouselNoClipAll;
+        realInputChecks.carouselZeroHeightAndHeroShiftAll6ViewportsAndZoom = carouselStability.every((x) => x.stable);
+        realInputChecks.carouselFocusPreservedOnTabArrowHomeEnd = Boolean(focusedSlide1Cta && afterArrowRight && afterEnd && afterHome && !tabEnteredHiddenSlide);
+        realInputChecks.carouselRealClickAndSwipe = Boolean(afterNextClick && afterPrevClick && afterSwipeLeft);
+
         const report = {
             baseUrl: BASE_URL,
             timestamp: new Date().toISOString(),
@@ -356,6 +507,7 @@ async function main() {
             headerDomOver350: results.filter((r) => r.headerNodes >= 350),
             unexpectedIdleSpinners: results.filter((r) => r.page !== 'ui-kit' && r.visibleIdleSpinners > 0),
             realInputChecks,
+            carouselStability,
             screenshots,
             results,
         };

@@ -8,7 +8,10 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('elecweb:expire-orders')
+Schedule::call(static function (): void {
+    Artisan::call('elecweb:expire-orders');
+})
+    ->name('elecweb:expire-orders')
     ->everyMinute()
     ->withoutOverlapping()
     ->onOneServer();

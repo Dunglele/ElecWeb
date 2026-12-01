@@ -7,9 +7,11 @@ use App\Models\CmsContent;
 use App\Models\Coupon;
 use App\Models\Product;
 use App\Services\Backoffice\AuditLogger;
+use App\Services\Catalog\CmsReadService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -17,6 +19,7 @@ class PromotionCmsController extends Controller
 {
     public function __construct(
         private readonly AuditLogger $auditLogger,
+        private readonly CmsReadService $cmsRead,
     ) {}
 
     public function promotions(): View
@@ -170,17 +173,35 @@ class PromotionCmsController extends Controller
     public function storeCms(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'type' => ['required', 'string', Rule::in(['hero_banner', 'utility_notice', 'faq', 'guide', 'policy'])],
-            'title' => ['required', 'string', 'min:2', 'max:200'],
+            'type' => ['required', 'string', Rule::in(['hero_banner', 'utility_notice', 'tech_article', 'guide', 'faq', 'policy'])],
+            'title' => ['required', 'string', 'min:2', 'max:255'],
             'slug' => ['required', 'string', 'min:2', 'max:180'],
             'summary' => ['nullable', 'string', 'max:500'],
             'body' => ['nullable', 'string', 'max:20000'],
-            'status' => ['nullable', 'string', Rule::in(['draft', 'published'])],
+            'image_path' => ['nullable', 'string', 'max:500'],
+            'link_url' => ['nullable', 'string', 'max:500'],
+            'status' => ['nullable', 'string', Rule::in(['draft', 'published', 'archived'])],
+            'published_at' => ['nullable', 'date'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
         ]);
 
+        $rawImage = trim((string) ($validated['image_path'] ?? ''));
+        $safeImage = $rawImage !== '' ? $this->cmsRead->sanitizeSafeImagePath($rawImage) : null;
+        if ($rawImage !== '' && $safeImage === null) {
+            return redirect('/admin/cms')->withErrors(['image_path' => 'Đường dẫn ảnh CMS không hợp lệ (chỉ chấp nhận đường dẫn tương đối /... an toàn hoặc http(s)://).']);
+        }
+
+        $rawLink = trim((string) ($validated['link_url'] ?? ''));
+        $safeLink = $rawLink !== '' ? $this->cmsRead->sanitizeSafeUrl($rawLink) : null;
+        if ($rawLink !== '' && $safeLink === null) {
+            return redirect('/admin/cms')->withErrors(['link_url' => 'Liên kết CMS không hợp lệ (chỉ chấp nhận đường dẫn nội bộ /... hoặc http(s)://, cấm javascript:/data:).']);
+        }
+
         $slug = Str::slug($validated['slug']);
         $status = $validated['status'] ?? 'published';
+        $publishedAt = filled($validated['published_at'] ?? null)
+            ? Carbon::parse((string) $validated['published_at'])
+            : ($status === 'published' ? now() : null);
 
         $item = CmsContent::updateOrCreate(
             ['slug' => $slug],
@@ -189,14 +210,18 @@ class PromotionCmsController extends Controller
                 'title' => trim($validated['title']),
                 'summary' => $validated['summary'] ?? null,
                 'body' => $validated['body'] ?? null,
+                'image_path' => $safeImage,
+                'link_url' => $safeLink,
                 'status' => $status,
                 'sort_order' => isset($validated['sort_order']) ? (int) $validated['sort_order'] : 0,
-                'published_at' => $status === 'published' ? now() : null,
-                'created_by' => $request->user()->id,
+                'published_at' => $publishedAt,
+                'author_id' => $request->user()->id,
             ]
         );
 
-        $this->auditLogger->record($request->user(), 'cms', 'cms.saved', CmsContent::class, (int) $item->id, null, $item->only(['type', 'slug', 'status']), $request);
+        $this->cmsRead->resetRequestCache();
+
+        $this->auditLogger->record($request->user(), 'cms', 'cms.saved', CmsContent::class, (int) $item->id, null, $item->only(['type', 'slug', 'status', 'image_path', 'link_url', 'author_id']), $request);
 
         return redirect('/admin/cms')->with('status', "Đã lưu nội dung CMS \"{$item->title}\".");
     }
@@ -204,17 +229,44 @@ class PromotionCmsController extends Controller
     public function updateCms(Request $request, CmsContent $cmsContent): RedirectResponse
     {
         $validated = $request->validate([
-            'type' => ['required', 'string', Rule::in(['hero_banner', 'utility_notice', 'faq', 'guide', 'policy'])],
-            'title' => ['required', 'string', 'min:2', 'max:200'],
+            'type' => ['required', 'string', Rule::in(['hero_banner', 'utility_notice', 'tech_article', 'guide', 'faq', 'policy'])],
+            'title' => ['required', 'string', 'min:2', 'max:255'],
             'slug' => ['required', 'string', 'min:2', 'max:180', Rule::unique('cms_contents', 'slug')->ignore($cmsContent->id)],
             'summary' => ['nullable', 'string', 'max:500'],
             'body' => ['nullable', 'string', 'max:20000'],
-            'status' => ['required', 'string', Rule::in(['draft', 'published'])],
+            'image_path' => ['nullable', 'string', 'max:500'],
+            'link_url' => ['nullable', 'string', 'max:500'],
+            'status' => ['required', 'string', Rule::in(['draft', 'published', 'archived'])],
+            'published_at' => ['nullable', 'date'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
         ]);
 
-        $oldSnapshot = $cmsContent->only(['type', 'title', 'slug', 'status']);
+        if (array_key_exists('image_path', $validated)) {
+            $rawImage = trim((string) ($validated['image_path'] ?? ''));
+            $safeImage = $rawImage !== '' ? $this->cmsRead->sanitizeSafeImagePath($rawImage) : null;
+            if ($rawImage !== '' && $safeImage === null) {
+                return redirect('/admin/cms')->withErrors(['image_path' => 'Đường dẫn ảnh CMS không hợp lệ (chỉ chấp nhận đường dẫn tương đối /... an toàn hoặc http(s)://).']);
+            }
+        } else {
+            $safeImage = $cmsContent->image_path;
+        }
+
+        if (array_key_exists('link_url', $validated)) {
+            $rawLink = trim((string) ($validated['link_url'] ?? ''));
+            $safeLink = $rawLink !== '' ? $this->cmsRead->sanitizeSafeUrl($rawLink) : null;
+            if ($rawLink !== '' && $safeLink === null) {
+                return redirect('/admin/cms')->withErrors(['link_url' => 'Liên kết CMS không hợp lệ (chỉ chấp nhận đường dẫn nội bộ /... hoặc http(s)://, cấm javascript:/data:).']);
+            }
+        } else {
+            $safeLink = $cmsContent->link_url;
+        }
+
+        $oldSnapshot = $cmsContent->only(['type', 'title', 'slug', 'status', 'image_path', 'link_url']);
         $newSlug = Str::slug($validated['slug']);
+
+        $publishedAt = array_key_exists('published_at', $validated)
+            ? (filled($validated['published_at']) ? Carbon::parse((string) $validated['published_at']) : null)
+            : ($validated['status'] === 'published' ? ($cmsContent->published_at ?? now()) : null);
 
         $cmsContent->update([
             'type' => $validated['type'],
@@ -222,14 +274,19 @@ class PromotionCmsController extends Controller
             'slug' => $newSlug !== '' ? $newSlug : $cmsContent->slug,
             'summary' => array_key_exists('summary', $validated) ? $validated['summary'] : $cmsContent->summary,
             'body' => array_key_exists('body', $validated) ? $validated['body'] : $cmsContent->body,
+            'image_path' => $safeImage,
+            'link_url' => $safeLink,
             'status' => $validated['status'],
             'sort_order' => array_key_exists('sort_order', $validated) && $validated['sort_order'] !== null
                 ? (int) $validated['sort_order']
                 : (int) $cmsContent->sort_order,
-            'published_at' => $validated['status'] === 'published' ? ($cmsContent->published_at ?? now()) : null,
+            'published_at' => $publishedAt,
+            'author_id' => $cmsContent->author_id ?? $request->user()->id,
         ]);
 
-        $this->auditLogger->record($request->user(), 'cms', 'cms.updated', CmsContent::class, (int) $cmsContent->id, $oldSnapshot, $cmsContent->only(['type', 'title', 'slug', 'status']), $request);
+        $this->cmsRead->resetRequestCache();
+
+        $this->auditLogger->record($request->user(), 'cms', 'cms.updated', CmsContent::class, (int) $cmsContent->id, $oldSnapshot, $cmsContent->only(['type', 'title', 'slug', 'status', 'image_path', 'link_url']), $request);
 
         return redirect('/admin/cms')->with('status', "Đã cập nhật nội dung CMS \"{$cmsContent->title}\".");
     }
@@ -240,6 +297,7 @@ class PromotionCmsController extends Controller
         $title = $cmsContent->title;
         $id = (int) $cmsContent->id;
         $cmsContent->delete();
+        $this->cmsRead->resetRequestCache();
 
         $this->auditLogger->record($request->user(), 'cms', 'cms.deleted', CmsContent::class, $id, $snapshot, null, $request);
 

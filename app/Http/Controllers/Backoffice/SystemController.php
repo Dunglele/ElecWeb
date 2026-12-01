@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Backoffice\AuditLogger;
 use App\Services\Backoffice\RbacAdminService;
+use App\Services\Settings\RuntimeSettings;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ class SystemController extends Controller
     public function __construct(
         private readonly AuditLogger $auditLogger,
         private readonly RbacAdminService $rbacService,
+        private readonly RuntimeSettings $runtimeSettings,
     ) {}
 
     public function roles(): View
@@ -136,8 +138,8 @@ class SystemController extends Controller
         $validated = $request->validate([
             'store_name' => ['required', 'string', 'min:2', 'max:150'],
             'default_vat_rate' => ['required', 'numeric', 'min:0', 'max:0.5'],
-            'esd_packaging_fee' => ['required', 'numeric', 'min:0'],
-            'cod_max_order_amount' => ['required', 'numeric', 'min:0'],
+            'esd_packaging_fee' => ['required', 'numeric', 'min:0', 'max:10000000'],
+            'cod_max_order_amount' => ['required', 'numeric', 'min:0', 'max:1000000000'],
             'hotline_technical' => ['required', 'string', 'max:60'],
         ]);
 
@@ -167,6 +169,9 @@ class SystemController extends Controller
                 ]
             );
         }
+
+        // Immediately invalidate shared RuntimeSettings cache so Storefront & Core read fresh values
+        $this->runtimeSettings->invalidate();
 
         $this->auditLogger->record(
             $request->user(),

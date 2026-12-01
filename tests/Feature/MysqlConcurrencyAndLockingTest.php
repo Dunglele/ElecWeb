@@ -81,6 +81,9 @@ config(['database.default' => 'mysql_testing', 'queue.default' => 'sync', 'mail.
 $user = App\Models\User::findOrFail((int) $argv[1]);
 $cart = App\Models\Cart::findOrFail((int) $argv[2]);
 $idem = $argv[3];
+$barrier = (float) $argv[4];
+$waitUs = (int) (($barrier - microtime(true)) * 1000000);
+if ($waitUs > 0) { usleep($waitUs); }
 try {
     $res = app(App\Services\Checkout\CheckoutService::class)->placeOrder(
         $cart,
@@ -104,13 +107,20 @@ try {
     echo 'OK:' . $res['order']->order_code;
 } catch (App\Services\Inventory\InsufficientStockException $e) {
     echo 'OUT_OF_STOCK';
+} catch (Illuminate\Validation\ValidationException $e) {
+    if (str_contains($e->getMessage(), 'vượt tồn khả dụng')) {
+        echo 'OUT_OF_STOCK';
+    } else {
+        echo 'ERR:ValidationException:' . $e->getMessage();
+    }
 } catch (Throwable $e) {
     echo 'ERR:' . get_class($e) . ':' . $e->getMessage();
 }
 PHP;
 
+        $barrier = sprintf('%.6f', microtime(true) + 1.5);
         $results = $this->runParallelPhpWorkers(array_map(
-            fn (array $p): array => [$script, (string) $p['user_id'], (string) $p['cart_id'], $p['idem']],
+            fn (array $p): array => [$script, (string) $p['user_id'], (string) $p['cart_id'], $p['idem'], $barrier],
             $workerPayloads
         ));
 
@@ -258,9 +268,9 @@ PHP;
         $order = $res['order'];
         $order->forceFill(['payment_expires_at' => now()->subMinute()])->save();
 
-        // Dispatch expiration job to real database `jobs` table and run worker
-        $this->artisan('elecweb:expire-orders')->assertSuccessful();
-        $this->assertGreaterThanOrEqual(1, DB::table('jobs')->count());
+        // Execute REAL Laravel scheduler (`schedule:run`) so due `elecweb:expire-orders` actually dispatches into MySQL `jobs`
+        $this->artisan('schedule:run')->assertSuccessful();
+        $this->assertGreaterThanOrEqual(1, DB::table('jobs')->where('payload', 'like', '%ExpirePendingOrdersJob%')->count());
 
         // Drain queued jobs (order confirmation email + expire pending orders) via real queue:work --stop-when-empty
         $this->artisan('queue:work', [

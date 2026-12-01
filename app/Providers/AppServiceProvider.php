@@ -7,12 +7,14 @@ use App\Models\Cart;
 use App\Models\Product;
 use App\Services\Account\WatchlistService;
 use App\Services\Catalog\CategoryTreeService;
+use App\Services\Catalog\CmsReadService;
+use App\Services\Settings\RuntimeSettings;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\View as BladeView;
+use Throwable;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -21,7 +23,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(RuntimeSettings::class);
+        $this->app->scoped(CmsReadService::class);
     }
 
     /**
@@ -29,6 +32,27 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        View::composer(['layouts.storefront', 'storefront.*'], function (BladeView $view): void {
+            $data = $view->getData();
+            $settings = app(RuntimeSettings::class);
+
+            if (! array_key_exists('storeName', $data)) {
+                $view->with('storeName', $settings->storeName());
+            }
+
+            if (! array_key_exists('hotlineTechnical', $data)) {
+                $view->with('hotlineTechnical', $settings->hotlineTechnical());
+            }
+
+            if (! array_key_exists('runtimeSettings', $data)) {
+                $view->with('runtimeSettings', $settings->publicSettings());
+            }
+
+            if (! array_key_exists('cmsUtilityNotice', $data)) {
+                $view->with('cmsUtilityNotice', app(CmsReadService::class)->utilityNotice());
+            }
+        });
+
         View::composer('layouts.storefront', function (BladeView $view): void {
             $data = $view->getData();
 
@@ -64,37 +88,37 @@ class AppServiceProvider extends ServiceProvider
 
     private function resolveActiveCartLineCount(): int
     {
-        if (! Schema::hasTable('carts') || ! Schema::hasTable('cart_items')) {
-            return 0;
-        }
+        try {
+            $cart = null;
 
-        $cart = null;
-
-        if (Auth::check()) {
-            $cart = Cart::query()
-                ->where('user_id', Auth::id())
-                ->where('status', 'active')
-                ->latest('id')
-                ->first();
-        } else {
-            $request = request();
-            $sessionId = $request->hasSession() ? $request->session()->getId() : null;
-            if (is_string($sessionId) && $sessionId !== '') {
+            if (Auth::check()) {
                 $cart = Cart::query()
-                    ->whereNull('user_id')
-                    ->where('session_id', $sessionId)
+                    ->where('user_id', Auth::id())
                     ->where('status', 'active')
                     ->latest('id')
                     ->first();
+            } else {
+                $request = request();
+                $sessionId = $request->hasSession() ? $request->session()->getId() : null;
+                if (is_string($sessionId) && $sessionId !== '') {
+                    $cart = Cart::query()
+                        ->whereNull('user_id')
+                        ->where('session_id', $sessionId)
+                        ->where('status', 'active')
+                        ->latest('id')
+                        ->first();
+                }
             }
-        }
 
-        if ($cart === null) {
+            if ($cart === null) {
+                return 0;
+            }
+
+            return (int) $cart->items()
+                ->where('saved_for_later', false)
+                ->count();
+        } catch (Throwable) {
             return 0;
         }
-
-        return (int) $cart->items()
-            ->where('saved_for_later', false)
-            ->count();
     }
 }
