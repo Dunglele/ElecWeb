@@ -122,5 +122,44 @@
             <x-button type="submit" variant="outline" size="md">Đăng xuất khỏi tất cả thiết bị khác</x-button>
         </form>
     </section>
+
+    {{-- 4. Explicit Google (Firebase OAuth2) Link / Unlink (Mandatory current_password re-auth) --}}
+    @php
+        $googleLinked = (bool) ($googleOauthLinked ?? false);
+        $googleLinkedEmail = (string) ($googleOauthEmail ?? '');
+    @endphp
+    <section class="rounded-[6px] border border-[#D0D7DE] bg-white p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-[16px] font-semibold text-[#004A85]">4. Liên kết Tài khoản Google (Firebase OAuth2)</h2>
+                <p class="text-[13px] text-[#4A5568]">
+                    Liên kết tường minh với tài khoản Google trùng email để đăng nhập nhanh; bắt buộc xác nhận mật khẩu hiện tại.
+                </p>
+            </div>
+            <x-badge :variant="$googleLinked ? 'in-stock' : 'neutral'">
+                {{ $googleLinked ? 'Đã liên kết' : 'Chưa liên kết' }}
+            </x-badge>
+        </div>
+
+        <div data-firebase-status role="status" class="hidden rounded-[4px] border px-3 py-2 text-[13px]"></div>
+        <p data-firebase-reason class="hidden rounded-[4px] border border-[#D0D7DE] bg-[#F4F6F9] px-3 py-2 text-[12.5px] text-[#4A5568]"></p>
+
+        @if ($googleLinked)
+            <div class="text-[13px] text-[#1A202C]">
+                Tài khoản Google đang liên kết: <strong class="ew-mono text-[#004A85]">{{ $googleLinkedEmail ?: (auth()->user()->email ?? '') }}</strong>
+            </div>
+            <form data-firebase-google-unlink-form class="max-w-md space-y-3">
+                <x-input name="current_password" type="password" label="Nhập mật khẩu hiện tại để hủy liên kết Google" :required="true" />
+                <x-button type="submit" variant="danger" size="md">Hủy liên kết Google</x-button>
+            </form>
+        @else
+            <div class="max-w-md space-y-3">
+                <x-input name="google_link_current_password" type="password" label="Mật khẩu hiện tại (bắt buộc xác nhận)" data-firebase-link-password :required="true" />
+                <x-button type="button" variant="outline" size="md" :disabled="true" data-firebase-google-link>
+                    Liên kết tài khoản Google
+                </x-button>
+            </div>
+        @endif
+    </section>
 </div>
 @endsection

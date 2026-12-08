@@ -42,6 +42,8 @@
     $esdPackaging = (bool) old('esd_packaging', $checkout['esd_packaging'] ?? false);
     $vatRequested = (bool) old('vat_invoice_requested', $checkout['vat_invoice_requested'] ?? false);
     $selectedPayment = old('payment_method', 'vietqr');
+    $vnTwoLevelEnabled = $vnTwoLevelEnabled ?? (bool) config('commerce.vn_address_two_level_enabled', true);
+    $vnDatasetVersion = isset($vnDataset) && $vnDataset ? $vnDataset->version : null;
 @endphp
 
 @extends('layouts.checkout', [
@@ -109,11 +111,21 @@
                                             data-addr-ward="{{ $addr->ward }}"
                                             data-addr-district="{{ $addr->district }}"
                                             data-addr-province="{{ $addr->province }}"
+                                            data-addr-province-code="{{ $addr->province_code }}"
+                                            data-addr-ward-code="{{ $addr->ward_code }}"
+                                            data-addr-model="{{ $addr->address_model ?? 'legacy_3level' }}"
                                             class="mt-0.5 accent-[#004A85]"
                                         >
                                         <span class="min-w-0">
-                                            <span class="block font-semibold text-[#1A202C]">{{ $addr->recipient_name }} · {{ $addr->phone }}</span>
-                                            <span class="block text-[12px] text-[#4A5568]">{{ $addr->street_address }}, {{ $addr->ward }}, {{ $addr->district }}, {{ $addr->province }}</span>
+                                            <span class="flex flex-wrap items-center gap-1.5 font-semibold text-[#1A202C]">
+                                                <span>{{ $addr->recipient_name }} · {{ $addr->phone }}</span>
+                                                @if ($addr->isLegacy())
+                                                    <span class="rounded-[3px] bg-[#FEF3C7] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#92400E]">Cũ 3 cấp</span>
+                                                @else
+                                                    <span class="rounded-[3px] bg-[#EBF3FA] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#004A85]">2 cấp 2026</span>
+                                                @endif
+                                            </span>
+                                            <span class="block text-[12px] text-[#4A5568]">{{ $addr->formattedAddress() }}</span>
                                         </span>
                                     </label>
                                 @endforeach
@@ -128,11 +140,23 @@
 
                     <x-input name="address_email" type="email" label="Email nhận xác nhận &amp; hóa đơn" :value="$checkout['address_email'] ?? ''" :required="true" />
 
-                    <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-                        <x-input name="province" label="Tỉnh / Thành phố" :value="$checkout['province'] ?? ''" :required="true" />
-                        <x-input name="district" label="Quận / Huyện" :value="$checkout['district'] ?? ''" :required="true" />
-                        <x-input name="ward" label="Phường / Xã" :value="$checkout['ward'] ?? ''" :required="true" />
-                    </div>
+                    <x-vn-address-selector
+                        id-prefix="checkout-shipping"
+                        province-code-name="shipping_province_code"
+                        ward-code-name="shipping_ward_code"
+                        province-name-field="province"
+                        ward-name-field="ward"
+                        district-name-field="district"
+                        :province-code="$checkout['shipping_province_code'] ?? $checkout['province_code'] ?? ''"
+                        :ward-code="$checkout['shipping_ward_code'] ?? $checkout['ward_code'] ?? ''"
+                        :province-label="$checkout['province'] ?? ''"
+                        :ward-label="$checkout['ward'] ?? ''"
+                        :district-label="$checkout['district'] ?? ''"
+                        :address-model="$checkout['address_model'] ?? null"
+                        :enabled="$vnTwoLevelEnabled"
+                        :dataset-version="$vnDatasetVersion"
+                        :required="true"
+                    />
 
                     <x-input name="address_line1" label="Địa chỉ chi tiết (Số nhà, tên đường / Phòng Lab HUIT)" :value="$checkout['address_line1'] ?? ''" :required="true" />
 
@@ -199,6 +223,10 @@
                                                 data-vp-tax="{{ $vp->tax_code }}"
                                                 data-vp-address="{{ $vp->registered_address }}"
                                                 data-vp-email="{{ $vp->invoice_email }}"
+                                                data-vp-province-code="{{ $vp->province_code }}"
+                                                data-vp-ward-code="{{ $vp->ward_code }}"
+                                                data-vp-province-name="{{ $vp->province_name }}"
+                                                data-vp-ward-name="{{ $vp->ward_name }}"
                                                 class="min-h-[36px] rounded-[4px] border border-[#0070C0]/40 bg-white px-2.5 text-[12px] font-semibold text-[#004A85] hover:bg-[#EBF3FA] cursor-pointer"
                                             >
                                                 {{ $vp->company_name }} ({{ $vp->tax_code }})
@@ -213,6 +241,24 @@
                                 <x-input name="vat_tax_code" label="Mã số thuế (MST)" :value="$checkout['vat_tax_code'] ?? ''" :mono="true" />
                             </div>
                             <x-input name="vat_address" label="Địa chỉ đăng ký thuế" :value="$checkout['vat_address'] ?? ''" />
+                            @if ($vnTwoLevelEnabled)
+                                <x-vn-address-selector
+                                    id-prefix="checkout-vat"
+                                    province-code-name="vat_province_code"
+                                    ward-code-name="vat_ward_code"
+                                    :province-name-field="null"
+                                    :ward-name-field="null"
+                                    :district-name-field="null"
+                                    :province-code="$checkout['vat_province_code'] ?? ''"
+                                    :ward-code="$checkout['vat_ward_code'] ?? ''"
+                                    :province-label="$checkout['vat_province_name'] ?? ''"
+                                    :ward-label="$checkout['vat_ward_name'] ?? ''"
+                                    :enabled="$vnTwoLevelEnabled"
+                                    :dataset-version="$vnDatasetVersion"
+                                    :required="false"
+                                    :show-district-fallback="false"
+                                />
+                            @endif
                             <x-input name="vat_email" type="email" label="Email nhận hóa đơn điện tử" :value="$checkout['vat_email'] ?? ''" />
                             <p class="text-[11.5px] text-[#4A5568]">
                                 Lưu ý: Nếu hệ thống đang ở chế độ mô phỏng chưa kết nối nhà cung cấp hóa đơn điện tử thuế, chứng từ PDF xuất ra sẽ gắn nhãn bản mô phỏng (không có giá trị kê khai thuế).

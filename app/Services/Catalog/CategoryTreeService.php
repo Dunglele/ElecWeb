@@ -6,7 +6,7 @@ use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 class CategoryTreeService
 {
@@ -108,21 +108,21 @@ class CategoryTreeService
      */
     public function headerNavCategories(): array
     {
-        if (! Schema::hasTable('categories')) {
+        try {
+            $roots = Category::query()
+                ->whereNull('parent_id')
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->with(['children' => function ($query): void {
+                    $query->where('is_active', true)
+                        ->orderBy('sort_order')
+                        ->orderBy('name');
+                }])
+                ->get(['id', 'parent_id', 'name', 'slug', 'sort_order']);
+        } catch (Throwable) {
             return [];
         }
-
-        $roots = Category::query()
-            ->whereNull('parent_id')
-            ->where('is_active', true)
-            ->orderBy('sort_order')
-            ->orderBy('name')
-            ->with(['children' => function ($query): void {
-                $query->where('is_active', true)
-                    ->orderBy('sort_order')
-                    ->orderBy('name');
-            }])
-            ->get(['id', 'parent_id', 'name', 'slug', 'sort_order']);
 
         $nav = [];
         foreach ($roots as $root) {

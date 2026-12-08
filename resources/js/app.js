@@ -8,6 +8,10 @@ import { initCatalog } from './modules/catalog.js';
 import { initAuthCheckout } from './modules/auth-checkout.js';
 import { initTools } from './modules/tools.js';
 import { initCarousel } from './modules/carousel.js';
+import { initSliders } from './modules/slider.js';
+import { initCmsMedia } from './modules/cms-media.js';
+import { initFirebaseAuth } from './modules/firebase-auth.js';
+import { initVnAddressSelectors } from './modules/vn-address.js';
 
 const mountedCleanups = new WeakMap();
 
@@ -38,6 +42,10 @@ function initAll(root = document) {
         initAuthCheckout(root),
         initTools(root),
         initCarousel(root),
+        initSliders(root),
+        initCmsMedia(root),
+        initFirebaseAuth(root),
+        initVnAddressSelectors(root),
     ];
 
     mountedCleanups.set(root, cleanups);

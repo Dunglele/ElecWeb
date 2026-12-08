@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Commerce;
 
 use App\Http\Controllers\Controller;
+use App\Models\Address;
 use App\Models\Rfq;
+use App\Services\Address\VnAddressService;
 use App\Services\Cart\CartService;
 use App\Services\Checkout\CheckoutService;
 use App\Services\Checkout\IdempotencyConflictException;
@@ -19,6 +21,7 @@ class CheckoutController extends Controller
     public function __construct(
         private readonly CartService $cartService,
         private readonly CheckoutService $checkoutService,
+        private readonly VnAddressService $vnAddressService,
     ) {}
 
     public function show(Request $request): View|RedirectResponse
@@ -107,6 +110,8 @@ class CheckoutController extends Controller
             'idempotencyKey' => $idempotencyKey,
             'paymentOptions' => $this->checkoutService->getPaymentOptions((string) $totals['total'], $user),
             'activeRfq' => $activeRfq,
+            'vnTwoLevelEnabled' => $this->vnAddressService->isTwoLevelEnabled(),
+            'vnDataset' => $this->vnAddressService->activeDataset(),
         ]);
     }
 
@@ -115,20 +120,100 @@ class CheckoutController extends Controller
         $step = (int) $request->input('step', 1);
         $nextStep = (int) $request->input('next_step', min(3, $step + 1));
         $checkout = (array) $request->session()->get('elecweb.checkout', []);
+        $twoLevelEnabled = $this->vnAddressService->isTwoLevelEnabled();
 
         if ($step === 1) {
+            $provinceCodeInput = trim((string) ($request->input('shipping_province_code') ?? $request->input('province_code') ?? ''));
+            $wardCodeInput = trim((string) ($request->input('shipping_ward_code') ?? $request->input('ward_code') ?? ''));
+            $hasCodes = $provinceCodeInput !== '' || $wardCodeInput !== '';
+
+            $savedAddress = null;
+            if ($request->filled('address_id') && $request->user()) {
+                $savedAddress = $request->user()
+                    ->addresses()
+                    ->whereKey((int) $request->input('address_id'))
+                    ->first();
+            }
+
+            if ($savedAddress && ! $hasCodes && ! $request->filled('province') && ! $request->filled('ward')) {
+                if ($savedAddress->isTwoLevel() && $savedAddress->province_code && $savedAddress->ward_code) {
+                    $provinceCodeInput = (string) $savedAddress->province_code;
+                    $wardCodeInput = (string) $savedAddress->ward_code;
+                    $hasCodes = true;
+                }
+            }
+
+            $requireFreeText = ! (($hasCodes && $twoLevelEnabled) || $savedAddress !== null);
+
             $validated = $request->validate([
                 'address_id' => ['nullable', 'integer'],
-                'address_name' => ['required', 'string', 'max:150'],
-                'address_phone' => ['required', 'string', 'max:32'],
-                'address_email' => ['required', 'email', 'max:190'],
-                'address_line1' => ['required', 'string', 'max:300'],
-                'ward' => ['required', 'string', 'max:120'],
-                'district' => ['required', 'string', 'max:120'],
-                'province' => ['required', 'string', 'max:120'],
+                'address_name' => [$savedAddress ? 'nullable' : 'required', 'string', 'max:150'],
+                'address_phone' => [$savedAddress ? 'nullable' : 'required', 'string', 'max:32'],
+                'address_email' => [$savedAddress ? 'nullable' : 'required', 'email', 'max:190'],
+                'address_line1' => [$savedAddress ? 'nullable' : 'required', 'string', 'max:300'],
+                'shipping_province_code' => ['nullable', 'string', 'max:16'],
+                'shipping_ward_code' => ['nullable', 'string', 'max:16'],
+                'province_code' => ['nullable', 'string', 'max:16'],
+                'ward_code' => ['nullable', 'string', 'max:16'],
+                'ward' => [$requireFreeText ? 'required' : 'nullable', 'string', 'max:120'],
+                'district' => ['nullable', 'string', 'max:120'],
+                'province' => [$requireFreeText ? 'required' : 'nullable', 'string', 'max:120'],
             ]);
 
-            $checkout = array_merge($checkout, $validated);
+            $baseStep1 = [
+                'address_id' => $savedAddress?->id,
+                'address_name' => trim((string) ($validated['address_name'] ?? $savedAddress?->recipient_name ?? '')),
+                'address_phone' => trim((string) ($validated['address_phone'] ?? $savedAddress?->phone ?? '')),
+                'address_email' => trim((string) ($validated['address_email'] ?? $savedAddress?->email ?? $request->user()?->email ?? '')),
+                'address_line1' => trim((string) ($validated['address_line1'] ?? $savedAddress?->street_address ?? '')),
+            ];
+
+            if ($hasCodes && $twoLevelEnabled) {
+                $resolved = $this->vnAddressService->resolveValidPair($provinceCodeInput, $wardCodeInput);
+                if ($resolved === null) {
+                    throw ValidationException::withMessages([
+                        'shipping_ward_code' => 'Xã/Phường/Đặc khu không thuộc Tỉnh/Thành phố đã chọn hoặc không còn hiệu lực.',
+                    ]);
+                }
+
+                $checkout = array_merge($checkout, $baseStep1, [
+                    'shipping_province_code' => $resolved['province_code'],
+                    'shipping_ward_code' => $resolved['ward_code'],
+                    'province_code' => $resolved['province_code'],
+                    'ward_code' => $resolved['ward_code'],
+                    'province' => $resolved['province_name'],
+                    'ward' => $resolved['ward_name'],
+                    'district' => null,
+                    'address_dataset_version' => $resolved['dataset_version'],
+                    'address_model' => Address::MODEL_VN_2LEVEL,
+                ]);
+            } else {
+                $provinceText = trim((string) ($validated['province'] ?? $savedAddress?->province ?? ''));
+                $wardText = trim((string) ($validated['ward'] ?? $savedAddress?->ward ?? ''));
+                $districtRaw = $validated['district'] ?? $savedAddress?->district;
+                $districtText = ($districtRaw !== null && trim((string) $districtRaw) !== '') ? trim((string) $districtRaw) : null;
+
+                if ($provinceText === '' || $wardText === '') {
+                    throw ValidationException::withMessages([
+                        'province' => 'Vui lòng chọn hoặc nhập đầy đủ Tỉnh/Thành phố và Xã/Phường.',
+                    ]);
+                }
+
+                // Preserve saved 2-level metadata intact if feature flag was turned off during rollback
+                $preserveSavedTwoLevel = $savedAddress !== null && $savedAddress->isTwoLevel() && ! $twoLevelEnabled;
+
+                $checkout = array_merge($checkout, $baseStep1, [
+                    'shipping_province_code' => $preserveSavedTwoLevel ? $savedAddress->province_code : null,
+                    'shipping_ward_code' => $preserveSavedTwoLevel ? $savedAddress->ward_code : null,
+                    'province_code' => $preserveSavedTwoLevel ? $savedAddress->province_code : null,
+                    'ward_code' => $preserveSavedTwoLevel ? $savedAddress->ward_code : null,
+                    'province' => $provinceText,
+                    'ward' => $wardText,
+                    'district' => $preserveSavedTwoLevel ? null : $districtText,
+                    'address_dataset_version' => $preserveSavedTwoLevel ? $savedAddress->address_dataset_version : null,
+                    'address_model' => $preserveSavedTwoLevel ? Address::MODEL_VN_2LEVEL : Address::MODEL_LEGACY,
+                ]);
+            }
         } elseif ($step === 2) {
             $validated = $request->validate([
                 'shipping_method' => ['required', 'in:huit_pickup,express_hcm,standard_national'],
@@ -138,17 +223,47 @@ class CheckoutController extends Controller
                 'vat_tax_code' => ['nullable', 'required_if:vat_invoice_requested,1', 'string', 'max:32'],
                 'vat_address' => ['nullable', 'required_if:vat_invoice_requested,1', 'string', 'max:350'],
                 'vat_email' => ['nullable', 'required_if:vat_invoice_requested,1', 'email', 'max:190'],
+                'vat_province_code' => ['nullable', 'string', 'max:16'],
+                'vat_ward_code' => ['nullable', 'string', 'max:16'],
             ]);
+
+            $vatRequested = (bool) ($validated['vat_invoice_requested'] ?? false);
+            $vatProvinceCode = trim((string) ($validated['vat_province_code'] ?? ''));
+            $vatWardCode = trim((string) ($validated['vat_ward_code'] ?? ''));
+            $vatAdmin = [
+                'vat_province_code' => null,
+                'vat_ward_code' => null,
+                'vat_province_name' => null,
+                'vat_ward_name' => null,
+                'vat_dataset_version' => null,
+            ];
+
+            if ($vatRequested && $twoLevelEnabled && ($vatProvinceCode !== '' || $vatWardCode !== '')) {
+                $resolvedVat = $this->vnAddressService->resolveValidPair($vatProvinceCode, $vatWardCode);
+                if ($resolvedVat === null) {
+                    throw ValidationException::withMessages([
+                        'vat_ward_code' => 'Cặp Tỉnh/Thành phố và Xã/Phường/Đặc khu của địa chỉ VAT không hợp lệ.',
+                    ]);
+                }
+
+                $vatAdmin = [
+                    'vat_province_code' => $resolvedVat['province_code'],
+                    'vat_ward_code' => $resolvedVat['ward_code'],
+                    'vat_province_name' => $resolvedVat['province_name'],
+                    'vat_ward_name' => $resolvedVat['ward_name'],
+                    'vat_dataset_version' => $resolvedVat['dataset_version'],
+                ];
+            }
 
             $checkout = array_merge($checkout, [
                 'shipping_method' => $validated['shipping_method'],
                 'esd_packaging' => (bool) ($validated['esd_packaging'] ?? false),
-                'vat_invoice_requested' => (bool) ($validated['vat_invoice_requested'] ?? false),
+                'vat_invoice_requested' => $vatRequested,
                 'vat_company_name' => $validated['vat_company_name'] ?? null,
                 'vat_tax_code' => $validated['vat_tax_code'] ?? null,
                 'vat_address' => $validated['vat_address'] ?? null,
                 'vat_email' => $validated['vat_email'] ?? null,
-            ]);
+            ], $vatAdmin);
         }
 
         $request->session()->put('elecweb.checkout', $checkout);

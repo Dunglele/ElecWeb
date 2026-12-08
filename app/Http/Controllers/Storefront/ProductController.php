@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Storefront;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use App\Services\Catalog\RelatedProductsService;
 use App\Services\Catalog\SeoMetadataBuilder;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -12,6 +13,7 @@ class ProductController extends Controller
 {
     public function __construct(
         private readonly SeoMetadataBuilder $seoBuilder,
+        private readonly RelatedProductsService $relatedProducts,
     ) {}
 
     public function show(Request $request, string $brand, string $mpn, string $sku): View
@@ -49,10 +51,12 @@ class ProductController extends Controller
         $vatMode = (string) $request->attributes->get('storefront_vat_mode', 'excl');
         $pricingSummary = $product->calculateLinePricing(max(1, (int) ($product->moq ?? 1)));
         $seo = $this->seoBuilder->forProduct($product, $vatMode);
+        $relatedProducts = $this->relatedProducts->forProduct($product);
 
         return view('storefront.product', [
             'product' => $product,
             'pricingSummary' => $pricingSummary,
+            'relatedProducts' => $relatedProducts,
             'seo' => $seo,
             'canonical' => $seo['canonical'],
             'jsonLd' => $seo['json_ld'],

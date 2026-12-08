@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Commerce;
 
 use App\Http\Controllers\Controller;
+use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Product;
 use App\Services\Cart\CartService;
@@ -158,7 +159,7 @@ class CartController extends Controller
         ]);
     }
 
-    private function resolveRequestCart(Request $request, bool $createIfMissing): ?\App\Models\Cart
+    private function resolveRequestCart(Request $request, bool $createIfMissing): ?Cart
     {
         $guestCartId = $request->session()->get('elecweb.guest_cart_id');
         $cart = $this->cartService->resolveCart(

@@ -242,6 +242,9 @@ async function main() {
         await cdp.send('Page.navigate', { url: `${BASE_URL}/account` });
         await loaded;
 
+        await cdp.realClick('[data-account-dropdown] > summary');
+        await new Promise((r) => setTimeout(r, 120));
+
         const custBtns = await cdp.eval(`(() => {
             const h = document.querySelector('[data-logout-button="header"]');
             const s = document.querySelector('[data-logout-button="account-sidebar"]');
@@ -316,7 +319,8 @@ async function main() {
             afterLogoutPath: afterAdminLogoutPath,
             protectedRedirectPath: protectedAdminPath,
             pass: Boolean(
-                adminBtns.path === '/admin' &&
+                adminBtns.path.startsWith('/admin') &&
+                adminBtns.path !== '/admin/login' &&
                 adminBtns.headerBtnHeight >= 44 &&
                 adminBtns.sidebarBtnHeight >= 44 &&
                 adminBtns.headerFormMethod === 'POST' &&

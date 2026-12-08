@@ -3,6 +3,7 @@
 namespace App\Services\Catalog;
 
 use App\Models\CmsContent;
+use App\Services\Media\CloudinaryUrlHelper;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
@@ -12,6 +13,10 @@ use Throwable;
 
 class CmsReadService
 {
+    public function __construct(
+        private readonly ?CloudinaryUrlHelper $cloudinaryUrls = null,
+    ) {}
+
     /** @var list<string> */
     public const PUBLIC_ARTICLE_TYPES = ['guide', 'tech_article', 'faq', 'policy'];
 
@@ -37,10 +42,22 @@ class CmsReadService
      *   slug: string,
      *   title: string,
      *   summary: string,
+     *   alt: string,
+     *   badge_label: ?string,
      *   image: ?string,
      *   image_path: ?string,
+     *   desktop_image: ?string,
+     *   desktop_srcset: ?string,
+     *   mobile_image: ?string,
+     *   mobile_srcset: ?string,
+     *   width: ?int,
+     *   height: ?int,
+     *   focal_point: string,
+     *   cta_label: ?string,
      *   link: string,
      *   link_url: ?string,
+     *   secondary_cta_label: ?string,
+     *   secondary_cta_url: ?string,
      *   sort_order: int
      * }>
      */
@@ -50,25 +67,90 @@ class CmsReadService
             ->where('type', 'hero_banner')
             ->take(max(1, min($limit, 12)));
 
+        $urlHelper = $this->cloudinaryUrls ?? new CloudinaryUrlHelper;
         $slides = [];
+
         foreach ($items as $item) {
-            $safeImage = $this->sanitizeSafeImagePath($item->image_path);
+            $meta = is_array($item->metadata_json) ? $item->metadata_json : [];
+
+            $safeDesktop = $this->sanitizeSafeImagePath($item->image_path);
+            $safeMobile = $this->sanitizeSafeImagePath(isset($meta['mobile_image_path']) ? (string) $meta['mobile_image_path'] : null);
             $safeLink = $this->sanitizeSafeUrl($item->link_url);
+            $safeSecondaryUrl = $this->sanitizeSafeUrl(isset($meta['secondary_cta_url']) ? (string) $meta['secondary_cta_url'] : null);
+            $focalPoint = $this->sanitizeFocalPoint(isset($meta['focal_point']) ? (string) $meta['focal_point'] : null);
+
+            $desktopOptimized = $urlHelper->transformUrl($safeDesktop, 1440);
+            $mobileOptimized = $urlHelper->transformUrl($safeMobile, 768);
+            $alt = isset($meta['alt']) && trim((string) $meta['alt']) !== ''
+                ? trim((string) $meta['alt'])
+                : (string) $item->title;
 
             $slides[] = [
                 'id' => (int) $item->id,
                 'slug' => (string) $item->slug,
                 'title' => (string) $item->title,
                 'summary' => (string) ($item->summary ?? ''),
-                'image' => $safeImage,
-                'image_path' => $safeImage,
+                'alt' => $alt,
+                'badge_label' => isset($meta['badge_label']) && trim((string) $meta['badge_label']) !== '' ? trim((string) $meta['badge_label']) : null,
+                'image' => $desktopOptimized,
+                'image_path' => $safeDesktop,
+                'desktop_image' => $desktopOptimized,
+                'desktop_srcset' => $urlHelper->buildSrcset($safeDesktop, [640, 1024, 1440, 1920]),
+                'mobile_image' => $mobileOptimized,
+                'mobile_srcset' => $urlHelper->buildSrcset($safeMobile, [360, 480, 768]),
+                'width' => isset($meta['width']) && is_numeric($meta['width']) ? (int) $meta['width'] : null,
+                'height' => isset($meta['height']) && is_numeric($meta['height']) ? (int) $meta['height'] : null,
+                'focal_point' => $focalPoint,
+                'cta_label' => isset($meta['cta_label']) && trim((string) $meta['cta_label']) !== '' ? trim((string) $meta['cta_label']) : null,
                 'link' => $safeLink ?? '/search',
                 'link_url' => $safeLink,
+                'secondary_cta_label' => isset($meta['secondary_cta_label']) && trim((string) $meta['secondary_cta_label']) !== '' ? trim((string) $meta['secondary_cta_label']) : null,
+                'secondary_cta_url' => $safeSecondaryUrl,
                 'sort_order' => (int) $item->sort_order,
             ];
         }
 
         return $slides;
+    }
+
+    /**
+     * Validate and normalize CSS `object-position` focal point (whitelist keywords or `XX% YY%`).
+     */
+    public function sanitizeFocalPoint(?string $raw): string
+    {
+        if ($raw === null || trim($raw) === '') {
+            return 'center';
+        }
+
+        $clean = strtolower(trim($raw));
+        $keywordMap = [
+            'center' => 'center',
+            'top' => 'top',
+            'bottom' => 'bottom',
+            'left' => 'left',
+            'right' => 'right',
+            'top-left' => 'left top',
+            'top-right' => 'right top',
+            'bottom-left' => 'left bottom',
+            'bottom-right' => 'right bottom',
+            'left top' => 'left top',
+            'right top' => 'right top',
+            'left bottom' => 'left bottom',
+            'right bottom' => 'right bottom',
+        ];
+
+        if (isset($keywordMap[$clean])) {
+            return $keywordMap[$clean];
+        }
+
+        if (preg_match('/^(\d{1,3})%\s+(\d{1,3})%$/', $clean, $m)) {
+            $x = min(100, max(0, (int) $m[1]));
+            $y = min(100, max(0, (int) $m[2]));
+
+            return "{$x}% {$y}%";
+        }
+
+        return 'center';
     }
 
     /**

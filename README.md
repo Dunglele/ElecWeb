@@ -119,8 +119,78 @@ Script yêu cầu chọn tường minh mục tiêu thực thi qua `--target=host
 | **Khách hàng thường** (`individual`) | `demo.customer@elecweb-huit.test` | `ElecDemo#Cust2026!` | `http://elecweb-huit.test/login` *(hoặc `http://127.0.0.1:8000/login`)* | Đã xác thực email, không bật 2FA, bị chặn `403` tại `/admin` |
 | **Quản trị Super Admin** (`super_admin`) | `demo.admin@elecweb-huit.test` | `ElecDemo#Admin2026!` | `http://elecweb-huit.test/admin/login` *(hoặc `http://127.0.0.1:8000/admin/login`)* | Đã xác thực email, không bật 2FA, toàn quyền `/admin`, `/admin/orders`, `/admin/inventory` |
 
-## 8. Tài liệu Kiến trúc (ADR) & Xác minh
+## 8. Vận hành Scheduler & Database Queue Worker
+
+Ứng dụng sử dụng hàng đợi cơ sở dữ liệu (`QUEUE_CONNECTION=database`, bảng `jobs` và `failed_jobs`) và lịch tác vụ định kỳ trong [routes/console.php](routes/console.php) (`elecweb:expire-orders` chạy mỗi phút với `withoutOverlapping()` và `onOneServer()` để hủy các đơn `pending_payment` quá hạn giữ chỗ và giải phóng tồn kho chưa xuất).
+
+### Chạy Scheduler
+- **Môi trường phát triển cục bộ:**
+  ```bash
+  php artisan schedule:work
+  ```
+- **Môi trường staging / production (crontab mỗi phút):**
+  ```cron
+  * * * * * cd /path/to/ElecWeb && php artisan schedule:run >> /dev/null 2>&1
+  ```
+- Kiểm tra danh sách lịch đã đăng ký hoặc chạy thử thủ công:
+  ```bash
+  php artisan schedule:list
+  php artisan elecweb:expire-orders --sync
+  ```
+
+### Chạy & Giám sát Database Queue Worker
+- Khởi chạy worker xử lý các job bất đồng bộ (`ExpirePendingOrdersJob` với `$tries = 3`, `$backoff = [10, 30, 60]`; `SendOrderConfirmationEmailJob` với `$tries = 3`, `$backoff = [10, 60, 120]`; `SendWatchlistRestockAlertJob`):
+  ```bash
+  php artisan queue:work database --tries=3 --backoff=5
+  ```
+- Kiểm tra và xử lý job lỗi trong `failed_jobs`:
+  ```bash
+  php artisan queue:failed
+  php artisan queue:retry <job_uuid_or_id>
+  php artisan queue:retry all
+  php artisan queue:flush   # Chỉ xóa lịch sử failed_jobs khi đã xác nhận an toàn
+  ```
+
+## 9. Bảng cấu hình External Adapters & Mocks
+
+Các tích hợp ngoài tuân thủ nguyên tắc **trung thực trạng thái và fail-closed ở môi trường `production`** (không giả lập giao dịch thành công khi thiếu cấu hình thật):
+
+| Thành phần | Biến `.env` chính | Chế độ mặc định / Mock | Quy tắc Production & Fail-Closed |
+|---|---|---|---|
+| **SMTP Mail** (`LaravelMailAdapter`) | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` | `MAIL_MAILER=log` (`isMockMode() === true`, ghi log/array không gửi ra ngoài) | Chuyển `MAIL_MAILER=smtp` kèm thông tin SMTP hợp lệ để gửi email xác minh, đặt lại mật khẩu, 2FA OTP, RFQ PDF và xác nhận đơn |
+| **VietQR** (`VietQrGateway`) | `ELECWEB_PAYMENT_MODE`, `VIETQR_WEBHOOK_SECRET`, `VIETQR_BANK_NAME`, `VIETQR_ACCOUNT_NUMBER`, `VIETQR_ACCOUNT_NAME`, `VIETQR_BANK_BIN` | `mock` — tạo SVG QR gắn nhãn `[MOCK VIETQR]`, chữ ký webhook HMAC-SHA256 | `supportsProduction() === false`: khi `ELECWEB_PAYMENT_MODE=production`, khởi tạo thanh toán và xác thực webhook **từ chối cứng (fail-closed)** kể cả khi có secret |
+| **VNPAY** (`VnpayGateway`) | `ELECWEB_PAYMENT_MODE`, `VNPAY_HASH_SECRET`, `VNPAY_TMN_CODE`, `VNPAY_ENDPOINT` | `mock` (`[MOCK]`), chữ ký webhook HMAC-SHA256 | `supportsProduction() === false`: fail-closed hoàn toàn khi `ELECWEB_PAYMENT_MODE=production` |
+| **MoMo** (`MomoGateway`) | `ELECWEB_PAYMENT_MODE`, `MOMO_SECRET_KEY`, `MOMO_PARTNER_CODE`, `MOMO_ENDPOINT` | `mock` (`[MOCK]`), chữ ký webhook HMAC-SHA256 | `supportsProduction() === false`: fail-closed hoàn toàn khi `ELECWEB_PAYMENT_MODE=production` |
+| **Hóa đơn điện tử VAT PDF** (`AdminOrderController`) | *(không dùng khóa ngoài; dùng disk `local` riêng tư)* | `[MOCK / NON-TAX INVOICE]` sinh bởi `PdfService` (`dompdf`) khi chưa tải lên chứng từ thuế | Admin có thể tải lên file PDF hóa đơn VAT thật vào private disk `local` (`vat_invoices/{order_id}`); bản sinh tự động luôn gắn cảnh báo không có giá trị kê khai thuế |
+| **Vận chuyển / Carrier** (`OrderTransitionService`) | *(nhập mã vận đơn thủ công hoặc nhận tại HUIT)* | Nhập `carrier_name` + `tracking_number` thủ công trong Admin (`[MOCK]` khi thử nghiệm, trừ `huit_pickup`) | Chưa tích hợp API hãng vận chuyển ngoài; chuyển sang `shipped` với đơn giao ngoài bắt buộc có `tracking_number` |
+| **Cloudinary Public Media** (`config/media.php`) | `MEDIA_PUBLIC_DRIVER`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER` | `MEDIA_PUBLIC_DRIVER=local` (lưu ảnh công khai ở disk `public`) | Chỉ dùng cho ảnh công khai (`product_image`, `cms_banner_desktop`, `cms_banner_mobile`, `cms_article_image`). Thiếu credentials khi bật `cloudinary` trả HTTP `503` (`cloudinary_unavailable`), giữ nguyên ảnh cũ; tài liệu nhạy cảm (xác minh HUIT/B2B, PO, RMA) luôn ở disk `local` |
+| **Firebase Google OAuth2** (`config/services.php`) | `FIREBASE_GOOGLE_AUTH_ENABLED`, `FIREBASE_PROJECT_ID`, `FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_AUTH_DOMAIN`, `FIREBASE_WEB_APP_ID`, `FIREBASE_CREDENTIALS`, `FIREBASE_CHECK_REVOKED` | `FIREBASE_GOOGLE_AUTH_ENABLED=false` (trả `enabled: false` / HTTP `503`) | Thiếu cấu hình public hoặc bật khi chưa đủ thông tin trả trạng thái tắt trung thực; giữ `FIREBASE_CREDENTIALS` ngoài `public/`, không đưa bí mật vào `VITE_*` |
+
+> **Lưu ý phát triển (`config/commerce.php`):** Các thông số mặc định như `ELECWEB_DEFAULT_VAT_RATE=0.10`, `ELECWEB_HUIT_DISCOUNT_RATE=0.0000`, `ELECWEB_COD_MAX_AMOUNT=5000000.00`, `ELECWEB_ESD_PACKAGING_FEE=10000.00` (hoặc override qua Admin `system_settings`) và `ELECWEB_RESERVATION_TTL_MINUTES=15` là giả định phát triển cục bộ.
+
+## 10. Hướng dẫn Thiết lập & Hoàn tác (Rollback) các Mở rộng Giai đoạn 9
+
+1. **Cloudinary Signed Public Media (`MEDIA_PUBLIC_DRIVER`):**
+   - **Thiết lập:** Đặt `MEDIA_PUBLIC_DRIVER=cloudinary` cùng `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER=elecweb-huit` trong `.env`. Ảnh công khai sẽ tải lên qua `POST /admin/media/upload` (lưu metadata vào `media_assets`) và tối ưu qua `CloudinaryUrlHelper` (`f_auto,q_auto`).
+   - **Hoàn tác:** Đổi `MEDIA_PUBLIC_DRIVER=local` và chạy `php artisan config:clear`; hệ thống quay về lưu ảnh công khai trên disk `public` trong khi các URL ảnh cũ vẫn đọc bình thường.
+2. **Admin CMS Carousel (`hero_banner`):**
+   - **Thiết lập:** Tạo/xuất bản bản ghi `type = 'hero_banner'` tại `/admin/cms` (hỗ trợ ảnh desktop/mobile, `alt`, `focal_point`, CTA chính/phụ và kéo-thả sắp xếp thứ tự qua `POST /admin/cms/reorder`).
+   - **Hoàn tác:** Chuyển trạng thái các slide `hero_banner` về `draft`/`archived`; trang chủ tự động quay về hiển thị 3 slide kỹ thuật curated mặc định.
+3. **PDP Related Products Slider:**
+   - **Hoạt động:** `RelatedProductsService::forProduct()` tự động hiển thị tối đa 12 sản phẩm liên quan trên trang chi tiết sản phẩm (ưu tiên còn hàng trước hết hàng, loại trừ sản phẩm nháp/ngừng hoạt động và tách biệt khỏi `product_cross_references`). Khi không có sản phẩm phù hợp, khối slider tự ẩn sạch.
+4. **Địa chỉ Hành chính Việt Nam 2 Cấp 2026 (`VN_ADDRESS_TWO_LEVEL_ENABLED`):**
+   - **Thiết lập:** Bật mặc định `VN_ADDRESS_TWO_LEVEL_ENABLED=true`; chạy migration và `VnAdminUnitSeeder` để nạp danh mục cục bộ (`34` Tỉnh/TP và `3.321` Xã/Phường/Đặc khu từ `database/data/vn-admin-units-2026.json`, không phụ thuộc API ngoài lúc checkout). Xem chi tiết tại [ADR-0003](docs/adr/ADR-0003-vn-2026-two-level-administrative-address.md).
+   - **Hoàn tác nhanh (không mất dữ liệu):** Đặt `VN_ADDRESS_TWO_LEVEL_ENABLED=false` và chạy `php artisan config:clear` — `/api/vn-addresses/*` trả `enabled: false, items: []`, UI hạ cấp về nhập tay văn bản trong khi toàn bộ địa chỉ `legacy_3level`, `vn_2level` và snapshot bất biến trên `orders` vẫn giữ nguyên. Nếu cần hoàn tác schema, migration có sẵn `down()` cho `php artisan migrate:rollback`.
+5. **Firebase Google OAuth2 (`FIREBASE_GOOGLE_AUTH_ENABLED`):**
+   - **Thiết lập:** Đặt `FIREBASE_GOOGLE_AUTH_ENABLED=true` kèm các biến `FIREBASE_PROJECT_ID`, `FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_AUTH_DOMAIN`, `FIREBASE_WEB_APP_ID` (và `FIREBASE_CREDENTIALS` ngoài `public/` nếu bật `FIREBASE_CHECK_REVOKED=true`). Đăng xuất (`POST /logout`, `POST /admin/logout`) đồng bộ thu hồi phiên Laravel và gửi tín hiệu `firebase_sign_out` cho client.
+   - **Hoàn tác:** Đặt `FIREBASE_GOOGLE_AUTH_ENABLED=false` và chạy `php artisan config:clear`; nút Google bị ẩn/trả `enabled: false` còn luồng đăng nhập email/mật khẩu chuẩn, 2FA và đặt lại mật khẩu vẫn hoạt động bình thường.
+
+## 11. Tài liệu Kiến trúc (ADR) & Xác minh
 
 - [ADR-0001: Mô hình kho giữ chỗ (Reserved Stock Model)](docs/adr/ADR-0001-reserved-stock-model.md)
 - [ADR-0002: State Machine, Pricing Snapshots, Idempotency & Ma trận RBAC](docs/adr/ADR-0002-state-machines-snapshots-idempotency-rbac.md)
+- [ADR-0003: Địa chỉ Hành chính Việt Nam 2 Cấp 2026](docs/adr/ADR-0003-vn-2026-two-level-administrative-address.md)
 - [Báo cáo Migrate Docker MySQL 8.4](docs/verification/docker-migration.md)
+- [Báo cáo Xác minh Backend Giai đoạn 4](docs/verification/phase-4-backend.md)
+- [Hợp đồng Public Service API (Core Commerce)](docs/verification/commerce-contract.md)
+- [Hợp đồng & Kiểm thử Giai đoạn 9](docs/verification/phase-9-contract.md)

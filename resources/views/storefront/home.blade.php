@@ -2,6 +2,27 @@
     $rootCategories = $rootCategories ?? collect();
     $featuredProducts = $featuredProducts ?? collect();
     $brands = $brands ?? collect();
+    $cmsCarouselSlides = is_array($cmsCarouselSlides ?? null) ? array_values($cmsCarouselSlides) : [];
+    $cmsGuides = is_array($cmsGuides ?? null) ? array_values($cmsGuides) : [];
+    $displayStoreName = ! empty($storeName) ? (string) $storeName : 'ElecWeb HUIT';
+
+    $safeHref = static function (?string $raw, string $fallback = '/search'): string {
+        $u = trim((string) ($raw ?? ''));
+        if ($u === '') {
+            return $fallback;
+        }
+        if (str_starts_with($u, '/') && ! str_starts_with($u, '//')) {
+            return $u;
+        }
+        $scheme = strtolower((string) parse_url($u, PHP_URL_SCHEME));
+        return in_array($scheme, ['http', 'https'], true) ? $u : $fallback;
+    };
+
+    $hasCmsCarousel = count($cmsCarouselSlides) > 0;
+    $curatedDotLabels = ['Catalog & Parametric', 'Công cụ BOM', 'Công cụ Kỹ thuật & HUIT'];
+    $carouselDotLabels = $hasCmsCarousel
+        ? array_map(static fn (array $s): string => (string) ($s['title'] ?? 'Slide'), $cmsCarouselSlides)
+        : $curatedDotLabels;
 
     $categoryUrl = function ($cat, $parent = null): string {
         if ($parent && filled($parent->slug)) {
@@ -28,7 +49,7 @@
 @endphp
 
 @extends('layouts.storefront', [
-    'title' => 'ElecWeb HUIT — Phân phối Linh kiện Điện tử & Kỹ thuật',
+    'title' => $displayStoreName . ' — Phân phối Linh kiện Điện tử & Kỹ thuật',
     'canonical' => (is_array($seo ?? null) && ! empty($seo['canonical'])) ? $seo['canonical'] : ($canonical ?? url('/')),
     'seo' => $seo ?? null,
     'jsonLd' => $jsonLd ?? null,
@@ -36,18 +57,91 @@
 
 @section('content')
 <div class="ew-container py-5 space-y-6">
-    {{-- 0. Technical Highlights Carousel (above Compact Technical Hero; fixed height to prevent CLS, no autoplay) --}}
+    {{-- 0. Technical Highlights Carousel (above Compact Technical Hero; CMS priority with 3 curated fallback slides, zero CLS grid, no autoplay) --}}
     <section
         data-carousel
         aria-roledescription="carousel"
-        aria-label="Điểm nổi bật kỹ thuật ElecWeb HUIT"
+        aria-label="Điểm nổi bật kỹ thuật {{ $displayStoreName }}"
         tabindex="0"
         class="rounded-[6px] border border-[#D0D7DE] bg-white overflow-hidden"
     >
         <div class="sr-only" aria-live="polite" data-carousel-live></div>
 
         <div data-carousel-viewport class="relative grid grid-cols-1">
-            {{-- Slide 1: Parametric Catalog & MPN Search --}}
+            @if ($hasCmsCarousel)
+                @foreach ($cmsCarouselSlides as $idx => $slide)
+                    @php
+                        $isFirst = $idx === 0;
+                        $sTitle = (string) ($slide['title'] ?? 'Điểm nổi bật kỹ thuật');
+                        $sSummary = (string) ($slide['summary'] ?? '');
+                        $sBadge = trim((string) ($slide['badge_label'] ?? '')) ?: $displayStoreName;
+                        $sLink = $safeHref($slide['link_url'] ?? ($slide['link'] ?? '/search'), '/search');
+                        $sCtaLabel = trim((string) ($slide['cta_label'] ?? '')) ?: 'Xem chi tiết →';
+                        $sSecLabel = trim((string) ($slide['secondary_cta_label'] ?? ''));
+                        $sSecUrl = ! empty($slide['secondary_cta_url']) ? $safeHref((string) $slide['secondary_cta_url'], '') : '';
+                        $sDesktopImg = $slide['desktop_image'] ?? ($slide['image'] ?? ($slide['image_path'] ?? null));
+                        $sDesktopSrcset = ! empty($slide['desktop_srcset']) ? (string) $slide['desktop_srcset'] : null;
+                        $sMobileImg = $slide['mobile_image'] ?? $sDesktopImg;
+                        $sMobileSrcset = ! empty($slide['mobile_srcset']) ? (string) $slide['mobile_srcset'] : null;
+                        $sAlt = trim((string) ($slide['alt'] ?? '')) ?: $sTitle;
+                        $sFocal = trim((string) ($slide['focal_point'] ?? '')) ?: 'center';
+                        $sWidth = (int) ($slide['width'] ?? 320);
+                        $sHeight = (int) ($slide['height'] ?? 180);
+                    @endphp
+                    <div
+                        data-carousel-slide
+                        data-slide-title="{{ $sTitle }}"
+                        aria-hidden="{{ $isFirst ? 'false' : 'true' }}"
+                        @if (! $isFirst) inert @endif
+                        class="ew-carousel-fade col-start-1 row-start-1 {{ $isFirst ? 'visible opacity-100 pointer-events-auto z-10' : 'invisible opacity-0 pointer-events-none z-0' }} grid grid-cols-1 items-center gap-4 bg-gradient-to-r from-[#F4F6F9] via-white to-[#EBF3FA] p-5 sm:p-7 lg:grid-cols-12"
+                    >
+                        <div class="lg:col-span-8 space-y-2.5">
+                            <span class="inline-flex items-center gap-1.5 rounded-[2px] border border-[#0070C0]/30 bg-[#EBF3FA] px-2 py-0.5 text-[11.5px] font-semibold uppercase tracking-wide text-[#004A85]">
+                                {{ str_pad((string) ($idx + 1), 2, '0', STR_PAD_LEFT) }} / {{ str_pad((string) count($cmsCarouselSlides), 2, '0', STR_PAD_LEFT) }} · {{ $sBadge }}
+                            </span>
+                            <h2 class="text-[20px] leading-[27px] sm:text-[22px] sm:leading-[30px] font-bold text-[#003366]">
+                                {{ $sTitle }}
+                            </h2>
+                            @if ($sSummary !== '')
+                                <p class="max-w-2xl text-[13.5px] leading-[20px] text-[#4A5568]">
+                                    {{ $sSummary }}
+                                </p>
+                            @endif
+                            <div class="flex flex-wrap items-center gap-2 pt-1">
+                                <x-button :href="$sLink" variant="primary" size="md">{{ $sCtaLabel }}</x-button>
+                                @if ($sSecLabel !== '' && $sSecUrl !== '')
+                                    <x-button :href="$sSecUrl" variant="outline" size="md">{{ $sSecLabel }}</x-button>
+                                @endif
+                            </div>
+                        </div>
+                        <div class="lg:col-span-4 flex items-center justify-center">
+                            @if ($sDesktopImg)
+                                <picture class="block w-full max-w-[320px] overflow-hidden rounded-[6px] border border-[#D0D7DE] bg-white aspect-[16/9]">
+                                    @if ($sMobileSrcset || ($sMobileImg && $sMobileImg !== $sDesktopImg))
+                                        <source media="(max-width: 767px)" srcset="{{ $sMobileSrcset ?: $sMobileImg }}">
+                                    @endif
+                                    <img
+                                        src="{{ $sDesktopImg }}"
+                                        @if ($sDesktopSrcset) srcset="{{ $sDesktopSrcset }}" sizes="(min-width: 1024px) 320px, 100vw" @endif
+                                        alt="{{ $sAlt }}"
+                                        width="{{ $sWidth > 0 ? $sWidth : 320 }}"
+                                        height="{{ $sHeight > 0 ? $sHeight : 180 }}"
+                                        loading="{{ $isFirst ? 'eager' : 'lazy' }}"
+                                        decoding="async"
+                                        style="object-position: {{ $sFocal }};"
+                                        class="h-full w-full object-cover"
+                                    >
+                                </picture>
+                            @else
+                                <div class="hidden lg:flex h-[140px] w-full max-w-[220px] items-center justify-center rounded-[6px] border border-[#D0D7DE] bg-white p-3 text-center text-[12px] font-semibold text-[#004A85]" aria-hidden="true">
+                                    {{ $displayStoreName }} · Technical Highlight
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+            @else
+                {{-- Curated Fallback Slide 1: Parametric Catalog & MPN Search --}}
             <div
                 data-carousel-slide
                 data-slide-title="Tra cứu Mã Linh kiện (MPN) & Lọc Tham số Số học"
@@ -95,7 +189,7 @@
                 class="ew-carousel-fade col-start-1 row-start-1 invisible opacity-0 pointer-events-none z-0 grid grid-cols-1 items-center gap-4 bg-gradient-to-r from-[#FFF7ED] via-white to-[#F4F6F9] p-5 sm:p-7 lg:grid-cols-12"
             >
                 <div class="lg:col-span-8 space-y-2.5">
-                    <span class="inline-flex items-center gap-1.5 rounded-[2px] border border-[#E66E00]/35 bg-[#FFF3E6] px-2 py-0.5 text-[11.5px] font-semibold uppercase tracking-wide text-[#B85600]">
+                    <span class="inline-flex items-center gap-1.5 rounded-[2px] border border-[#E66E00]/35 bg-[#FFF3E6] px-2 py-0.5 text-[11.5px] font-semibold uppercase tracking-wide text-[#9A3F00]">
                         02 / 03 · Bill of Materials (BOM)
                     </span>
                     <h2 class="text-[20px] leading-[27px] sm:text-[22px] sm:leading-[30px] font-bold text-[#003366]">
@@ -119,7 +213,7 @@
                         <rect x="24" y="76" width="172" height="20" rx="2" fill="#E8F5E9" />
                         <text x="32" y="90" font-family="monospace" font-size="10" fill="#157347">ESP32-C6     5     M1-M5</text>
                         <rect x="24" y="102" width="172" height="16" rx="2" fill="#FFF3E6" />
-                        <text x="110" y="113" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="600" fill="#B85600">× N Board Multiplier Ready</text>
+                        <text x="110" y="113" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="600" fill="#9A3F00">× N Board Multiplier Ready</text>
                     </svg>
                 </div>
             </div>
@@ -161,6 +255,7 @@
                     </svg>
                 </div>
             </div>
+            @endif
         </div>
 
         {{-- Carousel Controls Bar (Prev / Dots / Next — all >= 44x44px touch targets) --}}
@@ -175,7 +270,7 @@
             </button>
 
             <div class="flex items-center gap-1" role="group" aria-label="Chọn slide">
-                @foreach (['Catalog & Parametric', 'Công cụ BOM', 'Công cụ Kỹ thuật & HUIT'] as $idx => $sLabel)
+                @foreach ($carouselDotLabels as $idx => $sLabel)
                     <button
                         type="button"
                         data-carousel-dot="{{ $idx }}"
@@ -405,7 +500,7 @@
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         aria-label="Datasheet PDF {{ $product->mpn }}"
-                                        class="inline-flex h-[30px] items-center gap-1 rounded-[4px] border border-[#D0D7DE] px-2 text-[12px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]/40"
+                                        class="inline-flex min-h-[44px] md:min-h-0 md:h-[30px] items-center gap-1 rounded-[4px] border border-[#D0D7DE] px-2 text-[12px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]/40"
                                     >
                                         <x-icon name="pdf" size="14" />
                                         <span>PDF</span>
@@ -437,7 +532,6 @@
                 @foreach ($brands as $brand)
                     <a
                         href="/brands/{{ rawurlencode((string) $brand->slug) }}"
-                        aria-label="Xem sản phẩm hãng {{ $brand->name }}"
                         class="flex min-h-[56px] flex-col items-center justify-center rounded-[4px] border border-[#D0D7DE] bg-[#F4F6F9] px-2.5 py-2 text-center hover:border-[#0070C0] hover:bg-[#EBF3FA] transition-colors"
                     >
                         @if (filled($brand->logo_path))

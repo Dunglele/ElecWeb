@@ -392,5 +392,79 @@
             />
         </div>
     </div>
+
+    {{-- Related Products Horizontal Scroll-Snap Slider (hides cleanly when empty) --}}
+    @php
+        $relatedItems = collect($relatedProducts ?? [])->filter(fn ($rp) => $rp && (int) ($rp->id ?? 0) !== (int) $product->id)->values();
+    @endphp
+    @if ($relatedItems->isNotEmpty())
+        <section
+            data-slider
+            aria-label="Linh kiện liên quan &amp; tương đương"
+            class="rounded-[6px] border border-[#D0D7DE] bg-white p-4 sm:p-5 space-y-3"
+        >
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-[#003366]">Linh kiện Liên quan &amp; Cùng danh mục</h2>
+                <div class="flex items-center gap-1.5">
+                    <button
+                        type="button"
+                        data-slider-prev
+                        aria-label="Cuộn sang trái"
+                        class="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[4px] border border-[#D0D7DE] bg-white text-[#004A85] hover:bg-[#EBF3FA] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                        <x-icon name="chevron-left" size="18" />
+                    </button>
+                    <button
+                        type="button"
+                        data-slider-next
+                        aria-label="Cuộn sang phải"
+                        class="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[4px] border border-[#D0D7DE] bg-white text-[#004A85] hover:bg-[#EBF3FA] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                        <x-icon name="chevron-right" size="18" />
+                    </button>
+                </div>
+            </div>
+
+            <div
+                data-slider-track
+                tabindex="0"
+                aria-label="Danh sách linh kiện liên quan"
+                class="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory scroll-smooth"
+            >
+                @foreach ($relatedItems as $rp)
+                    @php
+                        $rpBrandSlug = $rp->brand->slug ?? 'generic';
+                        $rpUrl = '/p/' . rawurlencode((string) $rpBrandSlug) . '/' . rawurlencode((string) $rp->mpn) . '/' . rawurlencode((string) $rp->elecweb_sku);
+                        $rpAvail = $rp->relationLoaded('inventoryBalance') && $rp->inventoryBalance
+                            ? max(0, (int) $rp->inventoryBalance->on_hand - (int) $rp->inventoryBalance->reserved)
+                            : 0;
+                        $rpPrice = (float) ($rp->base_price ?? 0);
+                        $rpTiers = $rp->relationLoaded('priceTiers') ? $rp->priceTiers : collect();
+                        if ($rpPrice <= 0 && $rpTiers->isNotEmpty()) {
+                            $rpPrice = (float) $rpTiers->sortBy('min_qty')->first()->unit_price;
+                        }
+                    @endphp
+                    <div class="w-[272px] sm:w-[292px] shrink-0 snap-start">
+                        <x-compact-product-card
+                            :product-id="$rp->id"
+                            :mpn="$rp->mpn"
+                            :sku="$rp->elecweb_sku"
+                            :brand="$rp->brand->name ?? '—'"
+                            :name="$rp->name"
+                            :url="$rpUrl"
+                            :image="$rp->image_optimized_url ?? ($rp->image_path ?: '/images/component-placeholder.svg')"
+                            :stock="$rpAvail"
+                            :price-excl="$rpPrice"
+                            :vat-rate="(float) ($rp->vat_rate ?? 0.1)"
+                            :moq="(int) ($rp->moq ?? 1)"
+                            :multiple="(int) ($rp->order_multiple ?? 1)"
+                            :rohs="(bool) $rp->rohs_compliant"
+                            :lifecycle="strtoupper((string) ($rp->lifecycle_status ?? 'ACTIVE'))"
+                        />
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
 </div>
 @endsection

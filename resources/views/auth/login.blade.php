@@ -59,16 +59,26 @@
         </x-button>
     </form>
 
-    <div class="space-y-2 border-t border-[#D0D7DE] pt-4">
+    <div class="space-y-2.5 border-t border-[#D0D7DE] pt-4">
         <div class="text-center text-[12px] text-[#4A5568]">Đăng nhập nhanh (OAuth)</div>
+        <div data-firebase-status role="alert" class="hidden rounded-[4px] border px-3 py-2 text-[12.5px]"></div>
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <x-button variant="outline" size="md" full-width :disabled="true" title="OAuth Google chưa cấu hình Client ID/Secret">
-                Google [Chưa bật]
+            <x-button
+                type="button"
+                variant="outline"
+                size="md"
+                full-width
+                :disabled="true"
+                data-firebase-google-login
+                title="Đang kiểm tra cấu hình Google (Firebase)..."
+            >
+                <span data-firebase-btn-label>Google [Chưa bật]</span>
             </x-button>
             <x-button variant="outline" size="md" full-width :disabled="true" title="OAuth Microsoft HUIT chưa cấu hình quyền trường">
                 Microsoft HUIT [Chưa bật]
             </x-button>
         </div>
+        <p data-firebase-reason class="hidden text-center text-[11.5px] text-[#4A5568]"></p>
     </div>
 
     <div class="border-t border-[#D0D7DE] pt-4 text-center text-[13.5px] text-[#4A5568]">

@@ -81,9 +81,10 @@
                     @csrf
                     <span class="font-semibold text-[#1A202C]">Bulk giá:</span>
                     <select name="mode" aria-label="Chế độ đổi giá" class="h-[34px] rounded-[4px] border border-[#D0D7DE] bg-white px-2 text-[12.5px]">
-                        <option value="percent">Theo % (+/-)</option>
-                        <option value="fixed">Cố định VND (+/-)</option>
-                        <option value="set">Đặt giá mới</option>
+                        <option value="percent_increase">Tăng theo % (+)</option>
+                        <option value="percent_decrease">Giảm theo % (-)</option>
+                        <option value="fixed_delta">Cộng/Trừ VND (+/-)</option>
+                        <option value="set_fixed">Đặt giá mới (VND)</option>
                     </select>
                     <input type="number" step="0.01" name="value" placeholder="VD: 5 hoặc -10" required aria-label="Giá trị thay đổi giá" class="h-[34px] w-28 rounded-[4px] border border-[#D0D7DE] bg-white px-2 ew-mono text-[12.5px]">
                     <label class="inline-flex items-center gap-1 text-[12px]">

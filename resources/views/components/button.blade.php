@@ -16,12 +16,12 @@
         'outline' => 'bg-white text-[#1A202C] border-[#D0D7DE] hover:border-[#8C959F] hover:bg-[#F4F6F9] active:bg-[#EBF3FA]',
         'ghost' => 'bg-transparent text-[#004A85] border-transparent hover:bg-[#EBF3FA] active:bg-[#DCEBFA]',
         'danger' => 'bg-[#B91C1C] text-white border-[#B91C1C] hover:bg-[#991B1B] active:bg-[#7F1D1D]',
-        'highlight' => 'bg-[#E66E00] text-white border-[#E66E00] hover:bg-[#CC6200] active:bg-[#B35600]',
+        'highlight' => 'bg-[#B84C00] text-white border-[#B84C00] hover:bg-[#9A3F00] active:bg-[#853500]',
     ];
 
     $sizes = [
-        'sm' => 'h-[30px] px-2.5 text-[13px] gap-1.5',
-        'md' => 'h-[36px] px-3.5 text-[14px] gap-2',
+        'sm' => 'min-h-[44px] md:min-h-0 md:h-[30px] px-2.5 text-[13px] gap-1.5',
+        'md' => 'min-h-[44px] md:min-h-0 md:h-[36px] px-3.5 text-[14px] gap-2',
         'lg' => 'h-[44px] px-5 text-[14px] gap-2',
     ];
 

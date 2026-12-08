@@ -3,6 +3,7 @@
 use App\Http\Controllers\Backoffice\CatalogTaxonomyController;
 use App\Http\Controllers\Backoffice\CustomerController;
 use App\Http\Controllers\Backoffice\DashboardController;
+use App\Http\Controllers\Backoffice\MediaUploadController;
 use App\Http\Controllers\Backoffice\ProductController;
 use App\Http\Controllers\Backoffice\PromotionCmsController;
 use App\Http\Controllers\Backoffice\QuoteRmaController;
@@ -175,12 +176,20 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         ->middleware('admin.permission:promotions.delete')
         ->name('promotions.destroy');
 
+    // P9-02: Signed Public Media Upload (Cloudinary — strict public scopes, CSRF, rate-limited, scope RBAC)
+    Route::post('/media/upload', [MediaUploadController::class, 'store'])
+        ->middleware(['auth', 'throttle:20,1'])
+        ->name('media.upload');
+
     Route::get('/cms', [PromotionCmsController::class, 'cms'])
         ->middleware('admin.permission:cms.view')
         ->name('cms.index');
     Route::post('/cms', [PromotionCmsController::class, 'storeCms'])
         ->middleware('admin.permission:cms.create')
         ->name('cms.store');
+    Route::post('/cms/reorder', [PromotionCmsController::class, 'reorderCms'])
+        ->middleware('admin.permission:cms.update')
+        ->name('cms.reorder');
     Route::put('/cms/{cmsContent}', [PromotionCmsController::class, 'updateCms'])
         ->whereNumber('cmsContent')
         ->middleware('admin.permission:cms.update')

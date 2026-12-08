@@ -19,7 +19,6 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class CommerceCheckoutAndAdminFlowTest extends TestCase
@@ -135,8 +134,8 @@ class CommerceCheckoutAndAdminFlowTest extends TestCase
         $this->assertSame('330000.00', (string) $order->subtotal_amount);
         $this->assertSame('33000.00', (string) $order->vat_amount);
         $this->assertSame('30000.00', (string) $order->shipping_fee);
-        $this->assertSame('10000.00', (string) $order->esd_packaging_fee);
-        $this->assertSame('403000.00', (string) $order->grand_total);
+        $this->assertSame('15000.00', (string) $order->esd_packaging_fee);
+        $this->assertSame('408000.00', (string) $order->grand_total);
         Queue::assertPushed(SendOrderConfirmationEmailJob::class);
 
         // Inventory reserved immediately, on_hand unchanged
@@ -160,13 +159,13 @@ class CommerceCheckoutAndAdminFlowTest extends TestCase
         $payload = [
             'order_code' => $order->order_code,
             'gateway_transaction_id' => 'VQR-TX-9001',
-            'amount' => '403000.00',
+            'amount' => '408000.00',
             'currency' => 'VND',
             'status' => 'succeeded',
         ];
         $this->postJson('/payment/callback/vietqr', $payload, ['X-ElecWeb-Signature' => 'bad-sig'])->assertForbidden();
 
-        $badAmount = array_merge($payload, ['amount' => '402999.00']);
+        $badAmount = array_merge($payload, ['amount' => '407999.00']);
         $this->postJson('/payment/callback/vietqr', $badAmount, ['X-ElecWeb-Signature' => $gateway->signPayload($badAmount)])
             ->assertStatus(422);
 
@@ -311,7 +310,9 @@ class CommerceCheckoutAndAdminFlowTest extends TestCase
         $this->assertSame(PaymentStatus::LateException, Payment::where('order_id', $expiringOrder->id)->latest('id')->firstOrFail()->status);
 
         // 3. Scheduler registers elecweb:expire-orders
-        $events = collect(app(Schedule::class)->events())->map(fn ($e) => $e->command)->implode(' ');
+        $events = collect(app(Schedule::class)->events())
+            ->map(fn ($e) => trim((string) ($e->command ?? '').' '.(string) ($e->description ?? '')))
+            ->implode(' ');
         $this->assertStringContainsString('elecweb:expire-orders', $events);
 
         // 4. Job dispatches cleanly

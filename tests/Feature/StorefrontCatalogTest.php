@@ -486,7 +486,7 @@ class StorefrontCatalogTest extends TestCase
         // Cart count is 0 for guest without active cart, and reflects real DB count when an active cart exists
         $guestHome = $this->get('/');
         $guestHome->assertOk();
-        $guestHome->assertSee('aria-label="'.__('ui.header.cart').' (0)"', false);
+        $this->assertMatchesRegularExpression('/href="\/cart"[^>]*>.*?Giỏ hàng.*?<span[^>]*>\s*0\s*<\/span>/su', (string) $guestHome->getContent());
 
         $user = User::factory()->create();
         $cart = Cart::create([
@@ -512,7 +512,7 @@ class StorefrontCatalogTest extends TestCase
 
         $authHome = $this->actingAs($user)->get('/');
         $authHome->assertOk();
-        $authHome->assertSee('aria-label="'.__('ui.header.cart').' (1)"', false);
+        $this->assertMatchesRegularExpression('/href="\/cart"[^>]*>.*?Giỏ hàng.*?<span[^>]*>\s*1\s*<\/span>/su', (string) $authHome->getContent());
     }
 
     public function test_price_sort_uses_authoritative_moq_tier_price_when_base_price_differs_from_tier_price(): void

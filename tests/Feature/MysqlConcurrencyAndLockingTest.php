@@ -5,16 +5,16 @@ namespace Tests\Feature;
 use App\Enums\OrderStatus;
 use App\Models\Cart;
 use App\Models\CartItem;
+use App\Models\CreditAccount;
 use App\Models\InventoryBalance;
 use App\Models\Order;
-use App\Models\Payment;
 use App\Models\Product;
 use App\Models\StockLedger;
 use App\Models\StockReservation;
 use App\Models\User;
 use App\Services\Checkout\CheckoutService;
 use App\Services\Inventory\InventoryService;
-use App\Services\Payments\VietQrGateway;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Jobs\AlwaysFailingTestJob;
 use Tests\Support\Jobs\FlakyOnceTestJob;
@@ -38,6 +38,13 @@ class MysqlConcurrencyAndLockingTest extends TestCase
         $this->assertSame('elecweb_huit_testing', $dbName, 'Safety guard: MySQL concurrency tests must NEVER run on primary DB.');
 
         $this->artisan('migrate:fresh --seed --no-interaction')->assertSuccessful();
+    }
+
+    protected function tearDown(): void
+    {
+        RefreshDatabaseState::$migrated = false;
+
+        parent::tearDown();
     }
 
     public function test_parallel_processes_competing_for_last_stock_never_oversell_on_mysql_84(): void
@@ -395,7 +402,7 @@ PHP;
         ]);
 
         // Credit limit covers ONLY 1 order (200,000 VND vs order grand total 181,500 VND)
-        \App\Models\CreditAccount::create([
+        CreditAccount::create([
             'user_id' => $b2bUser->id,
             'status' => 'active',
             'credit_limit' => '200000.00',
@@ -474,7 +481,7 @@ PHP;
         $this->assertCount(1, $successes, 'Expected exactly 1 winning PO order, got: '.implode(' | ', $results));
         $this->assertCount(2, $rejected, 'Expected 2 PO credit rejections, got: '.implode(' | ', $results));
 
-        $account = \App\Models\CreditAccount::where('user_id', $b2bUser->id)->firstOrFail();
+        $account = CreditAccount::where('user_id', $b2bUser->id)->firstOrFail();
         $this->assertSame('181500.00', (string) $account->credit_used);
         $this->assertSame(1, (int) InventoryBalance::where('product_id', $product->id)->value('reserved'));
     }

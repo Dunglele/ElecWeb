@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Services\Audit\AuditLogger;
 use App\Services\Auth\AuthService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -44,7 +45,7 @@ class AdminLoginController extends Controller
         return redirect('/admin/orders');
     }
 
-    public function destroy(Request $request): RedirectResponse
+    public function destroy(Request $request): RedirectResponse|JsonResponse
     {
         $user = $request->user();
         if ($user) {
@@ -54,7 +55,20 @@ class AdminLoginController extends Controller
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+        $request->session()->flash('firebase_sign_out', true);
 
-        return redirect('/admin/login');
+        if ($request->expectsJson()) {
+            return response()
+                ->json([
+                    'ok' => true,
+                    'firebase_sign_out' => true,
+                    'redirect' => '/admin/login',
+                ])
+                ->header('X-ElecWeb-Firebase-SignOut', '1');
+        }
+
+        return redirect('/admin/login')
+            ->with('firebase_sign_out', true)
+            ->header('X-ElecWeb-Firebase-SignOut', '1');
     }
 }

@@ -81,7 +81,7 @@
     @stack('head')
     {{ $head ?? '' }}
 </head>
-<body class="{{ $bodyClass }}">
+<body class="{{ $bodyClass }}" data-firebase-sign-out="{{ session('firebase_sign_out') ? 'true' : 'false' }}">
     <a href="#main-content" class="ew-skip-link">{{ __('ui.a11y.skip_to_main') }}</a>
 
     @if (isset($slot))

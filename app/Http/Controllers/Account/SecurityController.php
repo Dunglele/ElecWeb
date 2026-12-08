@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Account;
 
 use App\Http\Controllers\Controller;
+use App\Models\UserOauthIdentity;
 use App\Services\Account\SecurityService;
 use App\Services\Audit\AuditLogger;
+use App\Services\Auth\FirebaseAuthService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,11 +23,17 @@ class SecurityController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
+        $googleIdentity = UserOauthIdentity::query()
+            ->where('user_id', $user->id)
+            ->where('provider', FirebaseAuthService::PROVIDER)
+            ->first();
 
         return view('account.security', [
             'twoFactorEnabled' => (bool) $user->two_factor_enabled,
             'twoFactorChannel' => $user->two_factor_channel,
             'sessions' => $this->securityService->activeSessionsFor($user, $request),
+            'googleOauthLinked' => $googleIdentity !== null,
+            'googleOauthEmail' => $googleIdentity?->email,
         ]);
     }
 

@@ -41,4 +41,9 @@ return [
         'max_login_attempts' => 5,
         'lockout_seconds' => 60,
     ],
+
+    // Vietnam 2026 2-level administrative address model (Province/City -> Ward/Commune/Special Zone).
+    // Rollback/feature flag: set VN_ADDRESS_TWO_LEVEL_ENABLED=false to fall back to free-text mode
+    // while keeping existing legacy & 2-level addresses and frozen order snapshots readable.
+    'vn_address_two_level_enabled' => (bool) env('VN_ADDRESS_TWO_LEVEL_ENABLED', true),
 ];

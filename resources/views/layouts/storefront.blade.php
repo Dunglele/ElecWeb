@@ -76,8 +76,19 @@
         {{-- Tier 1: Utility Bar (#003366, 32px) --}}
         <div class="bg-[#003366] text-white text-[12px]">
             <div class="ew-container flex min-h-[32px] flex-wrap items-center justify-between gap-2 py-1">
-                <div class="flex items-center gap-4">
-                    <span class="font-medium text-white/95">{{ __('ui.brand.hotline') }}</span>
+                <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+                    <span class="font-medium text-white/95">
+                        {{ ! empty($hotlineTechnical) ? ('Hotline Kỹ thuật: ' . $hotlineTechnical) : __('ui.brand.hotline') }}
+                    </span>
+                    @if (is_array($cmsUtilityNotice ?? null) && ! empty($cmsUtilityNotice['title']))
+                        <span class="hidden lg:inline-flex items-center gap-1.5 rounded-[2px] bg-[#004A85] px-2 py-0.5 text-[11.5px] text-[#FDE68A]">
+                            @if (! empty($cmsUtilityNotice['link']))
+                                <a href="{{ $cmsUtilityNotice['link'] }}" class="hover:underline">{{ $cmsUtilityNotice['title'] }}</a>
+                            @else
+                                <span>{{ $cmsUtilityNotice['title'] }}</span>
+                            @endif
+                        </span>
+                    @endif
                     <a href="/track-order" class="hidden sm:inline text-white/85 hover:text-white hover:underline">{{ __('ui.utility.track_order') }}</a>
                     <a href="/support" class="hidden md:inline text-white/85 hover:text-white hover:underline">{{ __('ui.utility.support') }}</a>
                 </div>
@@ -211,6 +222,7 @@
 
                         <button
                             type="submit"
+                            aria-label="{{ __('ui.header.search_button') }}"
                             class="inline-flex h-full items-center gap-1.5 bg-[#004A85] px-3.5 text-[13px] font-semibold text-white hover:bg-[#003366] cursor-pointer"
                         >
                             <x-icon name="search" size="16" />
@@ -229,27 +241,50 @@
                 {{-- Account / BOM / Cart Actions --}}
                 <div class="order-2 flex items-center gap-1.5 sm:gap-2 lg:order-3">
                     @if (auth()->check())
+                        {{-- Mobile (< md): compact Account link (Logout is in Mobile Drawer & Account Drawer) --}}
                         <a
                             href="/account"
-                            class="inline-flex min-h-[44px] items-center gap-1.5 rounded-[4px] px-2.5 text-[13px] font-medium text-[#1A202C] hover:bg-[#F4F6F9]"
+                            aria-label="Tài khoản {{ $userName ?: 'Thành viên' }}"
+                            class="inline-flex md:hidden min-h-[44px] min-w-[44px] items-center justify-center rounded-[4px] px-2 text-[#1A202C] hover:bg-[#F4F6F9]"
                         >
                             <x-icon name="user" size="18" class="text-[#004A85]" />
-                            <span class="hidden md:inline max-w-[130px] truncate">{{ $userName ?: 'Tài khoản' }}</span>
                         </a>
-                        <!-- Khong dung button logout cho mobile tren thanh storefront, vi da co -->
-                        <!-- <form method="POST" action="/logout" class="inline-flex">
-                            @csrf
-                            <button
-                                type="submit"
-                                data-logout-button="header"
-                                class="inline-flex min-h-[38px] items-center gap-1 rounded-[4px] border border-[#D0D7DE] bg-white px-2.5 text-[12.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
+
+                        {{-- Desktop (>= md): Account Dropdown with POST /logout --}}
+                        <details class="relative hidden md:block" data-account-dropdown>
+                            <summary
+                                aria-label="Menu tài khoản {{ $userName ?: 'Thành viên' }}"
+                                class="list-none inline-flex min-h-[44px] items-center gap-1.5 rounded-[4px] border border-transparent px-2.5 text-[13px] font-medium text-[#1A202C] hover:border-[#D0D7DE] hover:bg-[#F4F6F9] cursor-pointer"
                             >
-                                <span>Đăng xuất</span>
-                            </button>
-                        </form> -->
+                                <x-icon name="user" size="18" class="text-[#004A85]" />
+                                <span class="max-w-[130px] truncate">{{ $userName ?: 'Tài khoản' }}</span>
+                                <x-icon name="chevron-down" size="14" class="text-[#4A5568]" />
+                            </summary>
+                            <div class="absolute right-0 top-[calc(100%+4px)] z-50 w-56 rounded-[6px] border border-[#D0D7DE] bg-white p-1.5 shadow-[0_4px_12px_rgba(0,35,70,0.14)]">
+                                <div class="border-b border-[#D0D7DE] px-2.5 py-2 mb-1">
+                                    <div class="text-[13px] font-semibold text-[#003366] truncate">{{ $userName ?: 'Thành viên ElecWeb' }}</div>
+                                    <div class="text-[11.5px] text-[#4A5568] truncate">{{ auth()->user()->email ?? '' }}</div>
+                                </div>
+                                <a href="/account" class="flex min-h-[40px] items-center rounded-[4px] px-2.5 text-[13px] text-[#1A202C] hover:bg-[#EBF3FA] hover:text-[#004A85]">Tổng quan tài khoản</a>
+                                <a href="/account/orders" class="flex min-h-[40px] items-center rounded-[4px] px-2.5 text-[13px] text-[#1A202C] hover:bg-[#EBF3FA] hover:text-[#004A85]">Đơn hàng của tôi</a>
+                                <a href="/account/boms" class="flex min-h-[40px] items-center rounded-[4px] px-2.5 text-[13px] text-[#1A202C] hover:bg-[#EBF3FA] hover:text-[#004A85]">Danh sách BOM đã lưu</a>
+                                <a href="/account/quotes" class="flex min-h-[40px] items-center rounded-[4px] px-2.5 text-[13px] text-[#1A202C] hover:bg-[#EBF3FA] hover:text-[#004A85]">Báo giá (RFQ)</a>
+                                <form method="POST" action="/logout" class="mt-1 border-t border-[#D0D7DE] pt-1.5">
+                                    @csrf
+                                    <button
+                                        type="submit"
+                                        data-logout-button="header"
+                                        class="flex w-full min-h-[44px] items-center justify-center rounded-[4px] border border-[#B91C1C]/30 bg-[#FEE2E2]/50 px-3 text-[13px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
+                                    >
+                                        Đăng xuất
+                                    </button>
+                                </form>
+                            </div>
+                        </details>
                     @else
                         <a
                             href="/login"
+                            aria-label="{{ __('ui.header.login_register') }}"
                             class="inline-flex min-h-[44px] items-center gap-1.5 rounded-[4px] px-2.5 text-[13px] font-medium text-[#1A202C] hover:bg-[#F4F6F9]"
                         >
                             <x-icon name="user" size="18" class="text-[#004A85]" />
@@ -259,7 +294,7 @@
 
                     <a
                         href="/bom"
-                        class="hidden sm:inline-flex h-[38px] items-center gap-1.5 rounded-[4px] border border-[#E66E00]/40 bg-[#FFF7ED] px-2.5 text-[13px] font-semibold text-[#B85600] hover:bg-[#FFEDD5]"
+                        class="hidden sm:inline-flex h-[38px] items-center gap-1.5 rounded-[4px] border border-[#E66E00]/40 bg-[#FFF7ED] px-2.5 text-[13px] font-semibold text-[#9A3F00] hover:bg-[#FFEDD5]"
                     >
                         <x-icon name="bom" size="16" />
                         <span>{{ __('ui.header.bom') }}</span>
@@ -268,10 +303,9 @@
                     <a
                         href="/cart"
                         class="inline-flex h-[44px] items-center gap-1.5 rounded-[4px] border border-[#D0D7DE] bg-[#F4F6F9] px-2.5 text-[13px] font-semibold text-[#003366] hover:bg-[#EBF3FA] lg:h-[38px]"
-                        aria-label="{{ __('ui.header.cart') }} ({{ $cartCount }})"
                     >
                         <x-icon name="cart" size="18" class="text-[#004A85]" />
-                        <span class="hidden sm:inline">{{ __('ui.header.cart') }}</span>
+                        <span class="sr-only sm:not-sr-only">{{ __('ui.header.cart') }}</span>
                         <span class="ew-mono inline-flex min-w-[20px] items-center justify-center rounded-[2px] bg-[#008037] px-1.5 py-0.5 text-[11px] font-bold text-white">
                             {{ $cartCount }}
                         </span>
@@ -357,7 +391,7 @@
                 <a href="/bom" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[14px] text-[#1A202C] hover:bg-[#F4F6F9]">{{ __('ui.nav.bom_tool') }}</a>
                 <a href="/search?sort=newest" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[14px] text-[#1A202C] hover:bg-[#F4F6F9]">{{ __('ui.nav.newest') }}</a>
                 <a href="/tools" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[14px] text-[#1A202C] hover:bg-[#F4F6F9]">{{ __('ui.nav.tools') }}</a>
-                <a href="/support#huit" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[14px] font-semibold text-[#B85600] hover:bg-[#FFF7ED]">{{ __('ui.nav.huit_offers') }}</a>
+                <a href="/support#huit" class="flex min-h-[44px] items-center rounded-[4px] px-3 text-[14px] font-semibold text-[#9A3F00] hover:bg-[#FFF7ED]">{{ __('ui.nav.huit_offers') }}</a>
             </div>
 
             <div class="border-t border-[#D0D7DE] pt-3">

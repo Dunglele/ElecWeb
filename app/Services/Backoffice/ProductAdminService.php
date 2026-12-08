@@ -14,6 +14,7 @@ use App\Models\ProductPriceTier;
 use App\Models\User;
 use App\Services\Catalog\CatalogQueryService;
 use App\Services\Catalog\EngineeringUnitNormalizer;
+use App\Services\Media\CloudinarySignedUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,7 @@ class ProductAdminService
         private readonly AuditLogger $auditLogger,
         private readonly ProductSpreadsheetCodec $spreadsheetCodec,
         private readonly EngineeringUnitNormalizer $unitNormalizer,
+        private readonly ?CloudinarySignedUploadService $cloudinaryUpload = null,
     ) {}
 
     /**
@@ -44,7 +46,19 @@ class ProductAdminService
     ): Product {
         $oldSnapshot = $existing ? $existing->only(['elecweb_sku', 'mpn', 'base_price', 'lifecycle_status', 'is_active']) : null;
 
-        return DB::transaction(function () use ($data, $existing, $actor, $imageFile, $datasheetFile, $request, $oldSnapshot): Product {
+        // Upload new product image BEFORE mutating DB so upload failures retain the existing image untouched!
+        $uploadedImageUrl = null;
+        if ($imageFile !== null) {
+            $uploader = $this->cloudinaryUpload ?? app(CloudinarySignedUploadService::class);
+            if ($uploader->shouldUseCloudinary()) {
+                $uploaded = $uploader->uploadPublicImage($imageFile, 'product_image', $actor);
+                $uploadedImageUrl = (string) $uploaded['asset']->secure_url;
+            } else {
+                $uploadedImageUrl = '/storage/'.$imageFile->store('products/images', 'public');
+            }
+        }
+
+        return DB::transaction(function () use ($data, $existing, $actor, $uploadedImageUrl, $datasheetFile, $request, $oldSnapshot): Product {
             $packaging = $this->catalogQuery->normalizePackaging($data['packaging_type'] ?? null) ?? 'cut_tape';
             $brand = Brand::findOrFail((int) $data['brand_id']);
             $mpn = trim((string) $data['mpn']);
@@ -81,8 +95,10 @@ class ProductAdminService
                 'meta_description' => isset($data['meta_description']) && trim((string) $data['meta_description']) !== '' ? trim((string) $data['meta_description']) : null,
             ];
 
-            if ($imageFile !== null) {
-                $attributesPayload['image_path'] = '/storage/'.$imageFile->store('products/images', 'public');
+            if ($uploadedImageUrl !== null) {
+                $attributesPayload['image_path'] = $uploadedImageUrl;
+            } elseif (isset($data['image_path']) && is_string($data['image_path']) && trim($data['image_path']) !== '') {
+                $attributesPayload['image_path'] = trim($data['image_path']);
             }
 
             if ($existing !== null) {

@@ -3,6 +3,10 @@
     "file": "assets/fonts-C9MNnjVw.css",
     "src": "_fonts-C9MNnjVw.css"
   },
+  "_index.esm-DHcpai-s.js": {
+    "file": "assets/index.esm-DHcpai-s.js",
+    "name": "index.esm"
+  },
   "_instrument-sans-400-normal-D1W7dsQl.woff": {
     "file": "assets/instrument-sans-400-normal-D1W7dsQl.woff",
     "src": "_instrument-sans-400-normal-D1W7dsQl.woff"
@@ -27,8 +31,26 @@
     "file": "assets/instrument-sans-600-normal-B9e8oLYv.woff",
     "src": "_instrument-sans-600-normal-B9e8oLYv.woff"
   },
+  "node_modules/firebase/app/dist/esm/index.esm.js": {
+    "file": "assets/index.esm-DVgbClgj.js",
+    "name": "index.esm",
+    "src": "node_modules/firebase/app/dist/esm/index.esm.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "_index.esm-DHcpai-s.js"
+    ]
+  },
+  "node_modules/firebase/auth/dist/esm/index.esm.js": {
+    "file": "assets/index.esm-BPWba0mP.js",
+    "name": "index.esm",
+    "src": "node_modules/firebase/auth/dist/esm/index.esm.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "_index.esm-DHcpai-s.js"
+    ]
+  },
   "resources/css/app.css": {
-    "file": "assets/app--cJDbZvj.css",
+    "file": "assets/app-wtWcdBN9.css",
     "name": "app",
     "names": [
       "app.css"
@@ -37,9 +59,13 @@
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-BLYJSzif.js",
+    "file": "assets/app-w7IsD3ZL.js",
     "name": "app",
     "src": "resources/js/app.js",
-    "isEntry": true
+    "isEntry": true,
+    "dynamicImports": [
+      "node_modules/firebase/app/dist/esm/index.esm.js",
+      "node_modules/firebase/auth/dist/esm/index.esm.js"
+    ]
   }
 }

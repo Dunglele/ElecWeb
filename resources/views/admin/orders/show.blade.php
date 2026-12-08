@@ -6,6 +6,8 @@
     $orderItems = $order->relationLoaded('items') ? $order->items : collect();
     $history = $order->relationLoaded('statusHistory') ? $order->statusHistory : collect();
     $addr = is_array($order->shipping_address_snapshot_json) ? $order->shipping_address_snapshot_json : [];
+    $adminUser = auth()->user();
+    $can = static fn (string $perm): bool => $adminUser !== null && method_exists($adminUser, 'hasPermission') && $adminUser->hasPermission($perm);
 @endphp
 
 @extends('layouts.admin', [
@@ -100,7 +102,9 @@
                     <x-order-status-badge :status="$order->status" />
                 </div>
 
-                @if (count($allowed) === 0)
+                @if (! $can('orders.update'))
+                    <p class="text-[13px] text-[#4A5568]">Chế độ chỉ xem (cần quyền <span class="ew-mono">orders.update</span> để chuyển trạng thái).</p>
+                @elseif (count($allowed) === 0)
                     <p class="text-[13px] text-[#4A5568]">Đơn hàng đang ở trạng thái kết thúc, không thể chuyển trạng thái tiếp.</p>
                 @else
                     <form method="POST" action="/admin/orders/{{ $order->id }}/transition" data-submit-lock class="space-y-3">
@@ -136,21 +140,25 @@
                         <div><strong>Số PO:</strong> <span class="ew-mono">{{ $order->po_number ?: '—' }}</span></div>
                         <div><strong>Hạn thanh toán:</strong> <span class="ew-mono">{{ optional($order->po_due_date)->format('d/m/Y') ?? '—' }}</span></div>
                     </div>
-                    <div class="flex flex-wrap gap-2">
-                        <form method="POST" action="/admin/orders/{{ $order->id }}/po/approve" data-submit-lock>
-                            @csrf
-                            <x-button type="submit" variant="cta" size="sm">Duyệt PO</x-button>
-                        </form>
-                        <form method="POST" action="/admin/orders/{{ $order->id }}/po/settle" data-submit-lock>
-                            @csrf
-                            <x-button type="submit" variant="primary" size="sm">Ghi nhận tất toán PO</x-button>
-                        </form>
-                        <form method="POST" action="/admin/orders/{{ $order->id }}/po/reject" data-submit-lock class="flex items-center gap-1.5 w-full pt-1">
-                            @csrf
-                            <input type="text" name="note" placeholder="Lý do từ chối PO..." class="h-[32px] flex-1 rounded-[4px] border border-[#D0D7DE] px-2 text-[12px]">
-                            <x-button type="submit" variant="danger" size="sm">Từ chối PO</x-button>
-                        </form>
-                    </div>
+                    @if ($can('orders.approve_po'))
+                        <div class="flex flex-wrap gap-2">
+                            <form method="POST" action="/admin/orders/{{ $order->id }}/po/approve" data-submit-lock>
+                                @csrf
+                                <x-button type="submit" variant="cta" size="sm">Duyệt PO</x-button>
+                            </form>
+                            <form method="POST" action="/admin/orders/{{ $order->id }}/po/settle" data-submit-lock>
+                                @csrf
+                                <x-button type="submit" variant="primary" size="sm">Ghi nhận tất toán PO</x-button>
+                            </form>
+                            <form method="POST" action="/admin/orders/{{ $order->id }}/po/reject" data-submit-lock class="flex items-center gap-1.5 w-full pt-1">
+                                @csrf
+                                <input type="text" name="note" placeholder="Lý do từ chối PO..." class="h-[32px] flex-1 rounded-[4px] border border-[#D0D7DE] px-2 text-[12px]">
+                                <x-button type="submit" variant="danger" size="sm">Từ chối PO</x-button>
+                            </form>
+                        </div>
+                    @else
+                        <p class="text-[12px] text-[#4A5568]">Cần quyền <span class="ew-mono">orders.approve_po</span> để duyệt/tất toán PO.</p>
+                    @endif
                 </section>
             @endif
 
@@ -162,12 +170,14 @@
                         Tải Hóa đơn PDF {{ $order->vat_invoice_is_mock ? '[MOCK]' : '' }}
                     </x-button>
                 </div>
-                <form method="POST" action="/admin/orders/{{ $order->id }}/vat-invoice" enctype="multipart/form-data" data-submit-lock class="space-y-2 border-t border-[#D0D7DE] pt-2.5">
-                    @csrf
-                    <label for="ew-vat-pdf" class="block text-[12px] font-semibold text-[#1A202C]">Tải lên tệp Hóa đơn VAT PDF</label>
-                    <input id="ew-vat-pdf" type="file" name="vat_invoice_pdf" accept="application/pdf" required class="block w-full text-[12px] text-[#4A5568]">
-                    <x-button type="submit" variant="primary" size="sm">Lưu Hóa đơn PDF</x-button>
-                </form>
+                @if ($can('orders.update'))
+                    <form method="POST" action="/admin/orders/{{ $order->id }}/vat-invoice" enctype="multipart/form-data" data-submit-lock class="space-y-2 border-t border-[#D0D7DE] pt-2.5">
+                        @csrf
+                        <label for="ew-vat-pdf" class="block text-[12px] font-semibold text-[#1A202C]">Tải lên tệp Hóa đơn VAT PDF</label>
+                        <input id="ew-vat-pdf" type="file" name="vat_invoice_pdf" accept="application/pdf" required class="block w-full text-[12px] text-[#4A5568]">
+                        <x-button type="submit" variant="primary" size="sm">Lưu Hóa đơn PDF</x-button>
+                    </form>
+                @endif
             </section>
 
             <section class="rounded-[6px] border border-[#D0D7DE] bg-white p-4 space-y-2 text-[13px]">

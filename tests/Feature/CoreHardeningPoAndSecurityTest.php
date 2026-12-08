@@ -16,6 +16,7 @@ use App\Models\IdempotencyKey;
 use App\Models\InventoryBalance;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductDocument;
 use App\Models\Rfq;
@@ -37,6 +38,7 @@ use App\Services\Orders\OrderTransitionService;
 use App\Services\Payments\MomoGateway;
 use App\Services\Payments\VietQrGateway;
 use App\Services\Payments\VnpayGateway;
+use App\Services\Settings\RuntimeSettings;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -45,9 +47,11 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class CoreHardeningPoAndSecurityTest extends TestCase
@@ -249,7 +253,7 @@ class CoreHardeningPoAndSecurityTest extends TestCase
         ]);
 
         $order = new Order(['order_code' => 'EW-PROD-GUARD', 'grand_total' => '100000.00', 'currency' => 'VND']);
-        $payment = new \App\Models\Payment(['id' => 1]);
+        $payment = new Payment(['id' => 1]);
         $payload = ['order_code' => 'EW-PROD-GUARD', 'gateway_transaction_id' => 'TX1', 'amount' => '100000.00', 'currency' => 'VND', 'status' => 'succeeded'];
 
         foreach ([new VietQrGateway, new VnpayGateway, new MomoGateway] as $gw) {
@@ -386,7 +390,7 @@ class CoreHardeningPoAndSecurityTest extends TestCase
         try {
             $checkoutService->placeOrderFromApprovedRfq($rfq, $otherUser, $details, 'vietqr', 'rfq-idem-bad');
             $this->fail('Expected 403 for non-owner RFQ conversion');
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+        } catch (HttpException $e) {
             $this->assertSame(403, $e->getStatusCode());
         }
 
@@ -480,7 +484,7 @@ class CoreHardeningPoAndSecurityTest extends TestCase
         $this->assertFalse((bool) $user->fresh()->two_factor_enabled);
 
         // After lockout window expires (simulate TTL clear), valid TOTP code activates 2FA cleanly
-        \Illuminate\Support\Facades\RateLimiter::clear("2fa:rate-limit:setup:user:{$user->id}");
+        RateLimiter::clear("2fa:rate-limit:setup:user:{$user->id}");
 
         // 3. Step 2 with valid RFC 6238 TOTP code activates 2FA
         $this->actingAs($user)->post('/account/security/two-factor', [
@@ -829,5 +833,174 @@ class CoreHardeningPoAndSecurityTest extends TestCase
         $this->assertSame($order->id, (int) $rfq->fresh()->converted_order_id);
         $this->assertNull(session('checkout.rfq_draft'), 'RFQ draft must be cleared after conversion.');
         $this->assertSame(1, $regularCart->fresh()->items()->count(), 'Regular user cart must remain intact after RFQ checkout.');
+    }
+
+    public function test_runtime_settings_wire_esd_cod_and_default_vat_into_cart_checkout_and_rfq(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        Mail::fake();
+
+        $user = User::factory()->create(['email' => 'runtime-settings@elecweb.test']);
+        $mcu = Product::where('elecweb_sku', 'EW-MCU-STM32F407VGT6')->firstOrFail();
+        $resistor = Product::where('elecweb_sku', 'EW-RES-CRCW060310K0FKEA')->firstOrFail();
+
+        // Explicit product VAT rates (0.1000 on MCU, 0.0800 on resistor) MUST remain unchanged
+        // even when system_settings default_vat_rate changes to 0.0500.
+        $mcu->update(['vat_rate' => '0.1000', 'base_price' => '100000.0000']);
+        $mcu->priceTiers()->update(['unit_price' => '100000.0000']);
+        $resistor->update(['vat_rate' => '0.0800', 'base_price' => '1000.0000']);
+        $resistor->priceTiers()->update(['unit_price' => '1000.0000']);
+
+        DB::table('system_settings')->updateOrInsert(
+            ['key' => 'esd_packaging_fee'],
+            ['group' => 'pricing', 'value' => '25000.00', 'value_type' => 'decimal', 'is_public' => true, 'updated_at' => now()]
+        );
+        DB::table('system_settings')->updateOrInsert(
+            ['key' => 'cod_max_order_amount'],
+            ['group' => 'pricing', 'value' => '150000.00', 'value_type' => 'decimal', 'is_public' => true, 'updated_at' => now()]
+        );
+        DB::table('system_settings')->updateOrInsert(
+            ['key' => 'default_vat_rate'],
+            ['group' => 'pricing', 'value' => '0.0500', 'value_type' => 'decimal', 'is_public' => true, 'updated_at' => now()]
+        );
+        app(RuntimeSettings::class)->invalidate();
+
+        $cartService = app(CartService::class);
+        $checkoutService = app(CheckoutService::class);
+
+        $cart = $cartService->current($user, 'sess-rt-1');
+        $cartService->addItem($cart, $mcu, 1, 'U1'); // 100000 * 10% explicit = 10000 VAT
+        $cartService->addItem($cart, $resistor, 10, 'R1-R10'); // 10000 * 8% explicit = 800 VAT
+
+        $eval = $cartService->evaluateCart($cart, ['shipping_method' => 'huit_pickup', 'esd_packaging' => true], $user);
+        $this->assertSame('25000.00', $eval['totals']['esd']);
+        $this->assertSame('10800.00', $eval['totals']['vat']); // explicit product VAT preserved!
+        $this->assertSame('145800.00', $eval['totals']['total']); // 110000 + 10800 + 25000
+
+        // Order creation records runtime default_vat_rate header & runtime esd_packaging_fee
+        $placed = $checkoutService->placeOrder($cart, [
+            'address_name' => 'RT User', 'address_phone' => '0901234567', 'address_email' => $user->email,
+            'address_line1' => '140 Le Trong Tan', 'ward' => 'Tay Thanh', 'district' => 'Tan Phu', 'province' => 'TP.HCM',
+            'shipping_method' => 'huit_pickup', 'esd_packaging' => true, 'vat_invoice_requested' => false,
+        ], 'cod', 'rt-cod-allowed-1', $user, 'sess-rt-1');
+        $this->assertSame('0.0500', (string) $placed['order']->vat_rate);
+        $this->assertSame('25000.00', (string) $placed['order']->esd_packaging_fee);
+        $this->assertSame('145800.00', (string) $placed['order']->grand_total);
+
+        // COD allowed under 150000.00 runtime limit, blocked above 150000.00
+        $this->assertTrue($checkoutService->getPaymentOptions('145800.00', $user)['cod']['enabled']);
+        $this->assertFalse($checkoutService->getPaymentOptions('160000.00', $user)['cod']['enabled']);
+
+        // RFQ flow also respects RuntimeSettings (esd_packaging_fee, cod_max_order_amount) while preserving explicit product VAT
+        $rfq = Rfq::create([
+            'rfq_code' => 'RFQ-RT-001',
+            'user_id' => $user->id,
+            'status' => RfqStatus::Quoted,
+            'currency' => 'VND',
+            'contact_email' => $user->email,
+            'valid_until' => now()->addDays(5),
+        ]);
+        RfqItem::create([
+            'rfq_id' => $rfq->id,
+            'product_id' => $mcu->id,
+            'requested_mpn' => $mcu->mpn,
+            'requested_qty' => 2,
+            'quoted_unit_price' => '100000.0000',
+        ]);
+        $rfqEval = $checkoutService->evaluateApprovedRfq($rfq, $user, ['shipping_method' => 'huit_pickup', 'esd_packaging' => true]);
+        $this->assertSame('25000.00', $rfqEval['totals']['esd']);
+        $this->assertSame('20000.00', $rfqEval['totals']['vat']); // 200000 * 10% explicit product VAT
+        $this->assertSame('245000.00', $rfqEval['totals']['total']);
+
+        // RFQ COD rejected when exceeding runtime cod_max_order_amount (150000.00)
+        try {
+            $checkoutService->placeOrderFromApprovedRfq($rfq, $user, [
+                'address_name' => 'RT User', 'address_phone' => '0901234567', 'address_email' => $user->email,
+                'address_line1' => '140 Le Trong Tan', 'ward' => 'Tay Thanh', 'district' => 'Tan Phu', 'province' => 'TP.HCM',
+                'shipping_method' => 'huit_pickup', 'esd_packaging' => true, 'vat_invoice_requested' => false,
+            ], 'cod', 'rfq-rt-cod-block-1');
+            $this->fail('Expected COD rejection when RFQ total exceeds runtime cod_max_order_amount.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+
+        // Removing DB overrides falls back cleanly to config('commerce.*')
+        DB::table('system_settings')->whereIn('key', ['esd_packaging_fee', 'cod_max_order_amount', 'default_vat_rate'])->delete();
+        app(RuntimeSettings::class)->invalidate();
+        config(['commerce.esd_packaging_fee' => '12000.00', 'commerce.cod_max_amount' => '300000.00', 'commerce.default_vat_rate' => '0.0700']);
+
+        $cart2 = $cartService->current($user, 'sess-rt-2');
+        $cartService->addItem($cart2, $mcu, 1, 'U2');
+        $fallbackEval = $cartService->evaluateCart($cart2, ['shipping_method' => 'huit_pickup', 'esd_packaging' => true], $user);
+        $this->assertSame('12000.00', $fallbackEval['totals']['esd']);
+        $this->assertSame('10000.00', $fallbackEval['totals']['vat']);
+        $this->assertTrue($checkoutService->getPaymentOptions('250000.00', $user)['cod']['enabled']);
+        $this->assertSame('0.0700', (string) app(RuntimeSettings::class)->value('default_vat_rate', config('commerce.default_vat_rate')));
+    }
+
+    public function test_backward_idempotency_replay_accepts_legacy_unsorted_hash_and_blocks_wrong_subject_or_payload(): void
+    {
+        $userA = User::factory()->create(['email' => 'legacy-idem-a@elecweb.test']);
+        $userB = User::factory()->create(['email' => 'legacy-idem-b@elecweb.test']);
+        $service = app(IdempotencyService::class);
+
+        $rawPayload = ['zebra' => 1, 'alpha' => ['b' => 2, 'a' => 1]];
+        $legacyHash = hash('sha256', (string) json_encode($rawPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+
+        // Seed a legacy completed record created before recursive key sorting
+        IdempotencyKey::create([
+            'scope' => 'order.create',
+            'actor_type' => 'user',
+            'actor_identifier' => "user:{$userA->id}",
+            'key_hash' => hash('sha256', 'legacy-key-01'),
+            'request_hash' => $legacyHash,
+            'user_id' => $userA->id,
+            'status' => 'completed',
+            'response_code' => 201,
+            'response_payload' => ['order_id' => 999],
+            'expires_at' => now()->addDay(),
+        ]);
+
+        // Same subject + exact same payload replays cleanly
+        $replayed = $service->execute(
+            scope: 'order.create',
+            actorType: 'user',
+            actorIdentifier: "user:{$userA->id}",
+            userId: $userA->id,
+            rawKey: 'legacy-key-01',
+            canonicalPayload: $rawPayload,
+            operation: fn (): array => $this->fail('Legacy replay must not re-execute operation.')
+        );
+        $this->assertTrue($replayed['replayed']);
+        $this->assertSame(999, $replayed['payload']['order_id']);
+
+        // Mutated payload with same subject & key MUST throw 409 conflict
+        try {
+            $service->execute(
+                scope: 'order.create',
+                actorType: 'user',
+                actorIdentifier: "user:{$userA->id}",
+                userId: $userA->id,
+                rawKey: 'legacy-key-01',
+                canonicalPayload: ['zebra' => 2, 'alpha' => ['b' => 2, 'a' => 1]],
+                operation: fn (): array => ['response_code' => 201, 'payload' => []]
+            );
+            $this->fail('Expected IdempotencyConflictException for mutated payload on legacy record.');
+        } catch (IdempotencyConflictException) {
+            $this->assertTrue(true);
+        }
+
+        // Different actor using the same raw key creates an isolated record (never replays User A's response)
+        $other = $service->execute(
+            scope: 'order.create',
+            actorType: 'user',
+            actorIdentifier: "user:{$userB->id}",
+            userId: $userB->id,
+            rawKey: 'legacy-key-01',
+            canonicalPayload: $rawPayload,
+            operation: fn (): array => ['response_code' => 201, 'payload' => ['order_id' => 1000]]
+        );
+        $this->assertFalse($other['replayed']);
+        $this->assertSame(1000, $other['payload']['order_id']);
     }
 }

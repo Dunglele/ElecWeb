@@ -5,7 +5,6 @@ namespace App\Services\Checkout;
 use App\Models\IdempotencyKey;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
-use Throwable;
 
 class IdempotencyService
 {
@@ -40,6 +39,13 @@ class IdempotencyService
                 JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
             )
         );
+        $legacyRequestHash = hash(
+            'sha256',
+            (string) json_encode(
+                $canonicalPayload,
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+            )
+        );
 
         return DB::transaction(function () use (
             $scope,
@@ -48,6 +54,7 @@ class IdempotencyService
             $userId,
             $keyHash,
             $requestHash,
+            $legacyRequestHash,
             $operation,
             $ttlMinutes
         ): array {
@@ -69,7 +76,7 @@ class IdempotencyService
                         ->firstOrFail();
                 }
 
-                return $this->resolveExisting($existing, $actorType, $actorIdentifier, $userId, $requestHash);
+                return $this->resolveExisting($existing, $actorType, $actorIdentifier, $userId, $requestHash, $legacyRequestHash);
             }
 
             try {
@@ -93,7 +100,7 @@ class IdempotencyService
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                return $this->resolveExisting($concurrent, $actorType, $actorIdentifier, $userId, $requestHash);
+                return $this->resolveExisting($concurrent, $actorType, $actorIdentifier, $userId, $requestHash, $legacyRequestHash);
             }
 
             $result = $operation();
@@ -175,12 +182,16 @@ class IdempotencyService
         string $actorIdentifier,
         ?int $userId,
         string $requestHash,
+        ?string $legacyRequestHash = null,
     ): array {
         if (! $record->belongsToActor($actorType, $actorIdentifier, $userId)) {
             throw new IdempotencyConflictException('Không có quyền truy cập bản ghi idempotency của chủ thể khác.');
         }
 
-        if (! hash_equals($record->request_hash, $requestHash)) {
+        $matchesHash = hash_equals($record->request_hash, $requestHash)
+            || ($legacyRequestHash !== null && hash_equals($record->request_hash, $legacyRequestHash));
+
+        if (! $matchesHash) {
             throw new IdempotencyConflictException('Idempotency key đã được sử dụng cho một payload khác.');
         }
 

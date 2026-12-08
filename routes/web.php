@@ -48,6 +48,9 @@ if (app()->environment(['local', 'testing'])) {
     Route::view('/ui-kit', 'ui-kit')->name('dev.ui-kit');
 }
 
+// Phase 9: Vietnam 2026 2-level Administrative Addresses internal API
+require __DIR__.'/addresses.php';
+
 // Phase 5: Compare, BOM Tool, Calculators, Guest Tracking & Support
 require __DIR__.'/tools.php';
 

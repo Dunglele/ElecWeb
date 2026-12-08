@@ -9,7 +9,7 @@
         'warn' => ['wrap' => 'bg-[#FEF3C7] text-[#B45309] border-[#B45309]/25', 'dot' => 'bg-[#B45309]'],
         'out-of-stock' => ['wrap' => 'bg-[#FEE2E2] text-[#B91C1C] border-[#B91C1C]/25', 'dot' => 'bg-[#B91C1C]'],
         'rohs' => ['wrap' => 'bg-[#CCFBF1] text-[#0F766E] border-[#0F766E]/25', 'dot' => 'bg-[#0F766E]'],
-        'new' => ['wrap' => 'bg-[#FFF3E6] text-[#B85600] border-[#E66E00]/30', 'dot' => 'bg-[#E66E00]'],
+        'new' => ['wrap' => 'bg-[#FFF3E6] text-[#9A3F00] border-[#E66E00]/30', 'dot' => 'bg-[#E66E00]'],
         'info' => ['wrap' => 'bg-[#EBF3FA] text-[#004A85] border-[#0070C0]/25', 'dot' => 'bg-[#0070C0]'],
         'neutral' => ['wrap' => 'bg-[#F4F6F9] text-[#4A5568] border-[#D0D7DE]', 'dot' => 'bg-[#4A5568]'],
     ];

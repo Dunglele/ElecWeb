@@ -5,6 +5,7 @@ namespace App\Services\Checkout;
 use App\Enums\OrderStatus;
 use App\Enums\RfqStatus;
 use App\Jobs\SendOrderConfirmationEmailJob;
+use App\Models\Address;
 use App\Models\Cart;
 use App\Models\Coupon;
 use App\Models\CouponUsage;
@@ -15,11 +16,14 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Rfq;
 use App\Models\User;
+use App\Services\Address\VnAddressService;
 use App\Services\Audit\AuditLogger;
 use App\Services\Cart\CartService;
 use App\Services\Inventory\InventoryService;
 use App\Services\Payments\PaymentService;
+use App\Services\Settings\RuntimeSettings;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -32,6 +36,8 @@ class CheckoutService
         private readonly PaymentService $paymentService,
         private readonly PoCreditService $poCreditService,
         private readonly AuditLogger $auditLogger,
+        private readonly RuntimeSettings $runtimeSettings,
+        private readonly VnAddressService $vnAddressService,
     ) {}
 
     /**
@@ -41,7 +47,7 @@ class CheckoutService
      */
     public function getPaymentOptions(string $grandTotal, ?User $user = null): array
     {
-        $codMax = (string) config('commerce.cod_max_amount', '5000000.00');
+        $codMax = $this->resolveCodMaxAmount();
         $codAllowed = bccomp($grandTotal, $codMax, 2) <= 0;
         $poCheck = $this->poCreditService->checkEligibility($user, $grandTotal);
 
@@ -203,7 +209,7 @@ class CheckoutService
                 $totals = $eval['totals'];
 
                 if ($paymentMethod === 'cod') {
-                    $codMax = (string) config('commerce.cod_max_amount', '5000000.00');
+                    $codMax = $this->resolveCodMaxAmount();
                     if (bccomp($totals['total'], $codMax, 2) > 0) {
                         throw ValidationException::withMessages([
                             'payment_method' => "COD chỉ áp dụng cho đơn từ {$codMax} VND trở xuống.",
@@ -267,7 +273,7 @@ class CheckoutService
                     'requires_vat_invoice' => $vatRequested,
                     'currency' => (string) config('commerce.currency', 'VND'),
                     'vat_mode' => (string) ($cart->vat_mode ?: 'excl_vat'),
-                    'vat_rate' => (string) config('commerce.default_vat_rate', '0.1000'),
+                    'vat_rate' => $this->resolveDefaultVatRate(),
                     'subtotal_amount' => $totals['subtotal'],
                     'discount_amount' => $totals['discount'],
                     'vat_amount' => $totals['vat'],
@@ -412,7 +418,7 @@ class CheckoutService
      * @param  array<string, mixed>  $checkoutDetails
      * @return array{
      *   rfq: Rfq,
-     *   items: \Illuminate\Support\Collection<int, object>,
+     *   items: Collection<int, object>,
      *   totals: array{subtotal: string, discount: string, vat: string, shipping: string, esd: string, total: string}
      * }
      */
@@ -453,7 +459,7 @@ class CheckoutService
 
             $qty = (int) $rfqItem->requested_qty;
             $unitPrice = Product::roundDecimalHalfUp((string) $rfqItem->quoted_unit_price, 4);
-            $vatRate = Product::roundDecimalHalfUp((string) ($product->vat_rate ?? config('commerce.default_vat_rate', '0.1000')), 4);
+            $vatRate = Product::roundDecimalHalfUp((string) ($product->vat_rate ?? $this->resolveDefaultVatRate()), 4);
             $lineSubtotal = Product::roundDecimalHalfUp(bcmul($unitPrice, (string) $qty, 6), 2);
             $lineVat = Product::roundDecimalHalfUp(bcmul($lineSubtotal, $vatRate, 6), 2);
 
@@ -474,7 +480,7 @@ class CheckoutService
             ? Product::roundDecimalHalfUp((string) ($shippingFees[$shippingMethod] ?? '0.00'), 2)
             : '0.00';
         $esdFee = ! empty($checkoutDetails['esd_packaging'])
-            ? Product::roundDecimalHalfUp((string) config('commerce.esd_packaging_fee', '10000.00'), 2)
+            ? $this->resolveEsdPackagingFee()
             : '0.00';
         $grandTotal = bcadd(bcadd(bcadd($subtotal, $vatTotal, 2), $shippingFee, 2), $esdFee, 2);
 
@@ -579,7 +585,7 @@ class CheckoutService
 
                     $qty = (int) $rfqItem->requested_qty;
                     $unitPrice = Product::roundDecimalHalfUp((string) $rfqItem->quoted_unit_price, 4);
-                    $vatRate = Product::roundDecimalHalfUp((string) ($product->vat_rate ?? config('commerce.default_vat_rate', '0.1000')), 4);
+                    $vatRate = Product::roundDecimalHalfUp((string) ($product->vat_rate ?? $this->resolveDefaultVatRate()), 4);
                     $lineSubtotal = Product::roundDecimalHalfUp(bcmul($unitPrice, (string) $qty, 6), 2);
                     $lineVat = Product::roundDecimalHalfUp(bcmul($lineSubtotal, $vatRate, 6), 2);
                     $lineTotal = bcadd($lineSubtotal, $lineVat, 2);
@@ -602,14 +608,14 @@ class CheckoutService
                 $shippingFees = (array) config('commerce.shipping_fees', []);
                 $shippingFee = Product::roundDecimalHalfUp((string) ($shippingFees[$shippingMethod] ?? '0.00'), 2);
                 $esdFee = ! empty($checkoutDetails['esd_packaging'])
-                    ? Product::roundDecimalHalfUp((string) config('commerce.esd_packaging_fee', '10000.00'), 2)
+                    ? $this->resolveEsdPackagingFee()
                     : '0.00';
                 $grandTotal = bcadd(bcadd(bcadd($subtotal, $vatTotal, 2), $shippingFee, 2), $esdFee, 2);
 
                 $isCod = $paymentMethod === 'cod';
                 $isPo = $paymentMethod === 'po_credit';
 
-                if ($isCod && bccomp($grandTotal, (string) config('commerce.cod_max_amount', '5000000.00'), 2) > 0) {
+                if ($isCod && bccomp($grandTotal, $this->resolveCodMaxAmount(), 2) > 0) {
                     throw ValidationException::withMessages(['payment_method' => 'Tổng đơn RFQ vượt ngưỡng COD cho phép.']);
                 }
 
@@ -653,7 +659,7 @@ class CheckoutService
                     'requires_vat_invoice' => $vatRequested,
                     'currency' => $lockedRfq->currency ?: (string) config('commerce.currency', 'VND'),
                     'vat_mode' => 'excl_vat',
-                    'vat_rate' => (string) config('commerce.default_vat_rate', '0.1000'),
+                    'vat_rate' => $this->resolveDefaultVatRate(),
                     'subtotal_amount' => $subtotal,
                     'discount_amount' => '0.00',
                     'vat_amount' => $vatTotal,
@@ -790,39 +796,142 @@ class CheckoutService
     }
 
     /**
+     * Freeze shipping address into an immutable order snapshot (labels + codes + dataset_version + address_model).
+     * Performs defense-in-depth pair validation when 2-level codes are provided and enabled.
+     *
      * @param  array<string, mixed>  $checkoutDetails
-     * @return array<string, string>
+     * @return array<string, ?string>
      */
     private function extractShippingAddressSnapshot(array $checkoutDetails): array
     {
+        $provinceCode = trim((string) ($checkoutDetails['shipping_province_code'] ?? $checkoutDetails['province_code'] ?? ''));
+        $wardCode = trim((string) ($checkoutDetails['shipping_ward_code'] ?? $checkoutDetails['ward_code'] ?? ''));
+        $hasCodes = $provinceCode !== '' || $wardCode !== '';
+
+        $provinceLabel = trim((string) ($checkoutDetails['province'] ?? ''));
+        $wardLabel = trim((string) ($checkoutDetails['ward'] ?? ''));
+        $districtRaw = $checkoutDetails['district'] ?? null;
+        $districtLabel = ($districtRaw !== null && trim((string) $districtRaw) !== '') ? trim((string) $districtRaw) : null;
+        $datasetVersion = trim((string) ($checkoutDetails['address_dataset_version'] ?? $checkoutDetails['dataset_version'] ?? ''));
+        $addressModel = (string) ($checkoutDetails['address_model'] ?? '');
+
+        if ($hasCodes && $this->vnAddressService->isTwoLevelEnabled()) {
+            $resolved = $this->vnAddressService->resolveValidPair($provinceCode, $wardCode);
+            if ($resolved === null) {
+                throw ValidationException::withMessages([
+                    'shipping_ward_code' => 'Xã/Phường/Đặc khu không thuộc Tỉnh/Thành phố đã chọn hoặc không còn hiệu lực.',
+                ]);
+            }
+
+            $provinceCode = $resolved['province_code'];
+            $wardCode = $resolved['ward_code'];
+            $provinceLabel = $resolved['province_name'];
+            $wardLabel = $resolved['ward_name'];
+            $districtLabel = null;
+            $datasetVersion = $resolved['dataset_version'];
+            $addressModel = Address::MODEL_VN_2LEVEL;
+        } elseif ($addressModel === Address::MODEL_VN_2LEVEL && $provinceCode !== '' && $wardCode !== '') {
+            $districtLabel = null;
+        } else {
+            $provinceCode = '';
+            $wardCode = '';
+            $datasetVersion = '';
+            $addressModel = Address::MODEL_LEGACY;
+        }
+
         return [
             'recipient_name' => trim((string) ($checkoutDetails['address_name'] ?? '')),
             'name' => trim((string) ($checkoutDetails['address_name'] ?? '')),
             'phone' => trim((string) ($checkoutDetails['address_phone'] ?? '')),
             'email' => strtolower(trim((string) ($checkoutDetails['address_email'] ?? ''))),
             'street_address' => trim((string) ($checkoutDetails['address_line1'] ?? '')),
-            'ward' => trim((string) ($checkoutDetails['ward'] ?? '')),
-            'district' => trim((string) ($checkoutDetails['district'] ?? '')),
-            'province' => trim((string) ($checkoutDetails['province'] ?? '')),
+            'ward' => $wardLabel,
+            'ward_code' => $wardCode !== '' ? $wardCode : null,
+            'district' => $districtLabel,
+            'province' => $provinceLabel,
+            'province_code' => $provinceCode !== '' ? $provinceCode : null,
+            'dataset_version' => $datasetVersion !== '' ? $datasetVersion : null,
+            'address_model' => $addressModel,
         ];
     }
 
     /**
      * @param  array<string, mixed>  $checkoutDetails
-     * @return array<string, string>
+     * @return array<string, ?string>
      */
     private function extractVatProfileSnapshot(array $checkoutDetails): array
     {
+        $vatProvinceCode = trim((string) ($checkoutDetails['vat_province_code'] ?? ''));
+        $vatWardCode = trim((string) ($checkoutDetails['vat_ward_code'] ?? ''));
+        $vatProvinceName = trim((string) ($checkoutDetails['vat_province_name'] ?? ''));
+        $vatWardName = trim((string) ($checkoutDetails['vat_ward_name'] ?? ''));
+        $vatDatasetVersion = trim((string) ($checkoutDetails['vat_dataset_version'] ?? ''));
+
+        if (($vatProvinceCode !== '' || $vatWardCode !== '') && $this->vnAddressService->isTwoLevelEnabled()) {
+            $resolved = $this->vnAddressService->resolveValidPair($vatProvinceCode, $vatWardCode);
+            if ($resolved === null) {
+                throw ValidationException::withMessages([
+                    'vat_ward_code' => 'Cặp Tỉnh/Thành phố và Xã/Phường/Đặc khu của địa chỉ VAT không hợp lệ.',
+                ]);
+            }
+            $vatProvinceCode = $resolved['province_code'];
+            $vatWardCode = $resolved['ward_code'];
+            $vatProvinceName = $resolved['province_name'];
+            $vatWardName = $resolved['ward_name'];
+            $vatDatasetVersion = $resolved['dataset_version'];
+        }
+
+        $isTwoLevel = $vatProvinceCode !== '' && $vatWardCode !== '';
+
         return [
             'company_name' => trim((string) ($checkoutDetails['vat_company_name'] ?? '')),
             'tax_code' => trim((string) ($checkoutDetails['vat_tax_code'] ?? '')),
             'registered_address' => trim((string) ($checkoutDetails['vat_address'] ?? '')),
             'invoice_email' => strtolower(trim((string) ($checkoutDetails['vat_email'] ?? ''))),
+            'province_code' => $isTwoLevel ? $vatProvinceCode : null,
+            'ward_code' => $isTwoLevel ? $vatWardCode : null,
+            'province' => $isTwoLevel ? ($vatProvinceName !== '' ? $vatProvinceName : null) : null,
+            'ward' => $isTwoLevel ? ($vatWardName !== '' ? $vatWardName : null) : null,
+            'dataset_version' => $isTwoLevel ? ($vatDatasetVersion !== '' ? $vatDatasetVersion : null) : null,
+            'address_model' => $isTwoLevel ? Address::MODEL_VN_2LEVEL : Address::MODEL_LEGACY,
         ];
     }
 
     private function generateOrderCode(): string
     {
         return 'EW'.now()->format('Ymd').'-'.strtoupper(Str::random(6));
+    }
+
+    private function resolveDefaultVatRate(): string
+    {
+        return Product::roundDecimalHalfUp(
+            (string) $this->runtimeSettings->value(
+                'default_vat_rate',
+                (string) config('commerce.default_vat_rate', '0.1000')
+            ),
+            4
+        );
+    }
+
+    private function resolveEsdPackagingFee(): string
+    {
+        return Product::roundDecimalHalfUp(
+            (string) $this->runtimeSettings->value(
+                'esd_packaging_fee',
+                (string) config('commerce.esd_packaging_fee', '10000.00')
+            ),
+            2
+        );
+    }
+
+    private function resolveCodMaxAmount(): string
+    {
+        return Product::roundDecimalHalfUp(
+            (string) $this->runtimeSettings->value(
+                'cod_max_order_amount',
+                (string) config('commerce.cod_max_amount', '5000000.00')
+            ),
+            2
+        );
     }
 }

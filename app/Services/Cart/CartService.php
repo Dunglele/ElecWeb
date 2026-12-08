@@ -11,6 +11,7 @@ use App\Models\CouponUsage;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Documents\PdfService;
+use App\Services\Settings\RuntimeSettings;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,6 +20,7 @@ class CartService
 {
     public function __construct(
         private readonly PdfService $pdfService,
+        private readonly RuntimeSettings $runtimeSettings,
     ) {}
 
     public function resolveCart(?User $user, string $sessionId, bool $createIfMissing = true, ?int $guestCartId = null): ?Cart
@@ -443,8 +445,12 @@ class CartService
             // Safely compute unit price using aggregated SKU quantity for tier resolution (never throws 500 on invalid MOQ/stock)
             $tier = $product->resolveTierPricing($aggQty);
             $unitExcl = $tier['unit_price'];
-            $vatRate = Product::roundDecimalHalfUp((string) ($product->vat_rate ?? config('commerce.default_vat_rate', '0.1000')), 4);
-            $unitIncl = $product->calculatePriceWithVat($unitExcl, 4);
+            $defaultVatRate = (string) $this->runtimeSettings->value(
+                'default_vat_rate',
+                (string) config('commerce.default_vat_rate', '0.1000')
+            );
+            $vatRate = Product::roundDecimalHalfUp((string) ($product->vat_rate ?? $defaultVatRate), 4);
+            $unitIncl = Product::roundDecimalHalfUp(bcmul($unitExcl, bcadd('1', $vatRate, 6), 6), 4);
             $lineSubtotal = Product::roundDecimalHalfUp(bcmul($unitExcl, (string) $qty, 6), 2);
             $lineVatBeforeDiscount = Product::roundDecimalHalfUp(bcmul($lineSubtotal, $vatRate, 6), 2);
             $lineTotalBeforeDiscount = bcadd($lineSubtotal, $lineVatBeforeDiscount, 2);
@@ -544,7 +550,10 @@ class CartService
         }
 
         $esd = ! empty($checkoutOptions['esd_packaging'])
-            ? Product::roundDecimalHalfUp((string) config('commerce.esd_packaging_fee', '10000.00'), 2)
+            ? Product::roundDecimalHalfUp((string) $this->runtimeSettings->value(
+                'esd_packaging_fee',
+                (string) config('commerce.esd_packaging_fee', '10000.00')
+            ), 2)
             : '0.00';
 
         $netSubtotal = bcsub($subtotal, $discount, 2);

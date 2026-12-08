@@ -1,0 +1,118 @@
+{
+  "baseUrl": "http://elecweb-huit.test",
+  "timestamp": "2026-12-07T02:01:06.556Z",
+  "assertions": {
+    "pdpRelatedSliderRendered": true,
+    "pdpRelatedSliderDistinctFromCrossRefs": true,
+    "pdpRelatedSliderButtonsScrollLocally": true,
+    "pdpZeroOverflow360And1440": true,
+    "vnProvinces34Returned": true,
+    "vnProvinceAccentInsensitiveAndWardsLoad": true,
+    "vnProvinceChangeResetsWard": true,
+    "vnAddressSavedWithoutDistrict": true,
+    "cmsHeroBannerPublishedAndVisibleOnHome": true,
+    "cmsHeroBannerDeletedAndHomeFallbackRestored": true,
+    "checkoutVietQrOrderCreated": true,
+    "hmacWebhookConfirmedOrder": true,
+    "adminOrderPickingList200": true,
+    "adminOrderFulfilledToShipped": true,
+    "cartToQuoteCreatedAndCartPreserved": true,
+    "adminQuotedAndCustomerConvertedOrder": true,
+    "adminCustomerCreditLimitUpdated": true,
+    "customerRmaSubmittedAndAdminMultiStepResolved": true
+  },
+  "details": {
+    "fixtures": {
+      "userId": 28,
+      "adminId": 29,
+      "adminRole": "super_admin",
+      "pdpPath": "/p/stmicroelectronics/STM32F103C8T6/EW-MCU-STM32F103C8T6"
+    },
+    "pdpSlider": {
+      "hasSlider": true,
+      "cardCount": 12,
+      "uniqueCardUrls": 12,
+      "xrefCount": 1,
+      "overlapWithXrefs": 0,
+      "scrollLeftBefore": 0,
+      "scrollWidth": 3620,
+      "clientWidth": 1355,
+      "docOverflow1440": false,
+      "scrollAfterNext": 1210,
+      "scrollAfterPrev": 0,
+      "docOverflow360": false
+    },
+    "vnAddress": {
+      "provinceCount": 34,
+      "firstWardInfo": {
+        "text": "Phường Thủ Dầu Một\n                        Phường"
+      },
+      "afterHcmSelected": {
+        "provCode": "79",
+        "wardCode": "25747",
+        "wardInputVal": "Phường Thủ Dầu Một"
+      },
+      "afterChangeProv": {
+        "provCode": "01",
+        "wardCode": "",
+        "wardInputVal": ""
+      },
+      "districtValBeforeSubmit": ""
+    },
+    "cmsCarousel": {
+      "homeWithCms": {
+        "slides": [
+          "QA Carousel Slide e3133423"
+        ],
+        "aboveHero": true
+      },
+      "homeAfterDelete": [
+        "Tra cứu Mã Linh kiện (MPN) & Lọc Tham số Số học",
+        "Công cụ Nhập & Đối khớp BOM (CSV / XLSX)",
+        "Bộ Công cụ Tính toán Điện tử & Hỗ trợ HUIT"
+      ]
+    },
+    "orderFlow": {
+      "orderCode": "EW20261207-E4BSLT",
+      "orderId": 4,
+      "webhookStatus": 200,
+      "webhookJson": {
+        "status": "succeeded",
+        "order_code": "EW20261207-E4BSLT",
+        "order_status": "confirmed",
+        "payment_status": "succeeded",
+        "exception_code": null
+      },
+      "pickRes": {
+        "status": 200,
+        "textLen": 870
+      }
+    },
+    "rfqFlow": {
+      "cartRowsAfterRfq": 1,
+      "rfqFormSelector": "/admin/quotes/5/quote",
+      "convertAction": "/account/quotes/5/convert",
+      "convertedOrderPath": "/order-confirmation/EW20261207-C2HPXP"
+    },
+    "rmaFlow": {
+      "rmaCode": "RMA-20261207-I8KROA",
+      "rmaStepLog": [
+        "under_review",
+        "approved_awaiting_return",
+        "item_received",
+        "inspected"
+      ],
+      "resolveAction": "/admin/rma/1/resolve"
+    }
+  },
+  "overallPass": true,
+  "cleanup": {
+    "ordersDeleted": 2,
+    "rfqsDeleted": 1,
+    "rmasDeleted": 1,
+    "cmsDeleted": 0,
+    "addressesDeleted": 1,
+    "usersDeleted": 2
+  },
+  "fatalError": null
+}

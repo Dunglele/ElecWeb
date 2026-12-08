@@ -140,4 +140,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(Watchlist::class);
     }
+
+    public function oauthIdentities(): HasMany
+    {
+        return $this->hasMany(UserOauthIdentity::class);
+    }
 }

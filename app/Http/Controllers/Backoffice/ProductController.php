@@ -17,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
+use RuntimeException;
 
 class ProductController extends Controller
 {
@@ -79,6 +80,8 @@ class ProductController extends Controller
             );
         } catch (InvalidArgumentException $e) {
             return back()->withErrors(['attributes' => $e->getMessage()])->withInput();
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['image' => $e->getMessage()])->withInput();
         }
 
         return redirect('/admin/products/'.$product->id.'/edit')
@@ -112,6 +115,8 @@ class ProductController extends Controller
             );
         } catch (InvalidArgumentException $e) {
             return back()->withErrors(['attributes' => $e->getMessage()])->withInput();
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['image' => $e->getMessage()])->withInput();
         }
 
         return redirect('/admin/products/'.$product->id.'/edit')
@@ -298,7 +303,8 @@ class ProductController extends Controller
             'attributes' => ['nullable', 'array'],
             'meta_title' => ['nullable', 'string', 'max:200'],
             'meta_description' => ['nullable', 'string', 'max:350'],
-            'image' => ['nullable', 'file', 'max:2048', 'mimes:webp,png,jpg,jpeg'],
+            'image' => ['nullable', 'file', 'max:5120', 'mimes:webp,png,jpg,jpeg,avif'],
+            'image_path' => ['nullable', 'string', 'max:500'],
             'datasheet_pdf' => ['nullable', 'file', 'max:10240', 'mimes:pdf'],
         ]);
     }

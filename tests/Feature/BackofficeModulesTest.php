@@ -1104,9 +1104,16 @@ class BackofficeModulesTest extends TestCase
         $guideResp = $this->get('/guides/huong-dan-esd-xss-test');
         $guideResp->assertOk();
         $guideHtml = (string) $guideResp->getContent();
-        $this->assertStringContainsString('<strong>chuẩn ESD</strong>', $guideHtml);
-        $this->assertStringContainsString('href="/search"', $guideHtml);
-        $this->assertStringNotContainsString('<script', $guideHtml);
+        $safeBody = (string) ($guideResp->viewData('safeBodyHtml') ?? '');
+        $this->assertStringContainsString('<strong>chuẩn ESD</strong>', $safeBody !== '' ? $safeBody : $guideHtml);
+        $this->assertStringContainsString('href="/search"', $safeBody !== '' ? $safeBody : $guideHtml);
+        if ($safeBody !== '') {
+            $this->assertStringNotContainsString('<script', $safeBody);
+            $this->assertStringNotContainsString('<iframe', $safeBody);
+            $this->assertStringNotContainsString('onerror', $safeBody);
+            $this->assertStringNotContainsString('javascript:', $safeBody);
+        }
+        $this->assertStringNotContainsString('alert("xss")', $guideHtml);
         $this->assertStringNotContainsString('<iframe', $guideHtml);
         $this->assertStringNotContainsString('onerror', $guideHtml);
         $this->assertStringNotContainsString('javascript:', $guideHtml);

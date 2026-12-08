@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Services\Audit\AuditLogger;
 use App\Services\Auth\AuthService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -49,7 +50,7 @@ class LoginController extends Controller
         return redirect($redirectTo);
     }
 
-    public function destroy(Request $request): RedirectResponse
+    public function destroy(Request $request): RedirectResponse|JsonResponse
     {
         $user = $request->user();
         if ($user) {
@@ -59,7 +60,20 @@ class LoginController extends Controller
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+        $request->session()->flash('firebase_sign_out', true);
 
-        return redirect('/');
+        if ($request->expectsJson()) {
+            return response()
+                ->json([
+                    'ok' => true,
+                    'firebase_sign_out' => true,
+                    'redirect' => '/',
+                ])
+                ->header('X-ElecWeb-Firebase-SignOut', '1');
+        }
+
+        return redirect('/')
+            ->with('firebase_sign_out', true)
+            ->header('X-ElecWeb-Firebase-SignOut', '1');
     }
 }

@@ -37,7 +37,7 @@ class TwoFactorCodeMail extends Mailable
             ."Mã xác thực 2 lớp (2FA) của bạn là: {$this->code}\n"
             ."Mã có hiệu lực trong {$this->ttlMinutes} phút và chỉ sử dụng 1 lần.\n"
             ."Nếu bạn không thực hiện thao tác này, hãy đổi mật khẩu ngay.\n\n"
-            ."ElecWeb HUIT Security";
+            .'ElecWeb HUIT Security';
 
         return new Content(text: null, htmlString: nl2br(e($body)));
     }

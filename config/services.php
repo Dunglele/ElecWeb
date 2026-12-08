@@ -35,4 +35,20 @@ return [
         ],
     ],
 
+    'firebase' => [
+        'enabled' => filter_var(env('FIREBASE_GOOGLE_AUTH_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'project_id' => env('FIREBASE_PROJECT_ID'),
+        // Public web client config (returned by GET /auth/firebase/config ONLY when enabled; NEVER contains secrets).
+        'web' => [
+            'api_key' => env('FIREBASE_WEB_API_KEY'),
+            'auth_domain' => env('FIREBASE_WEB_AUTH_DOMAIN'),
+            'project_id' => env('FIREBASE_PROJECT_ID'),
+            'app_id' => env('FIREBASE_WEB_APP_ID'),
+        ],
+        // Optional private service account JSON file path (MUST live outside public/ webroot; NEVER exposed to client).
+        'credentials_path' => env('FIREBASE_CREDENTIALS'),
+        'check_revoked' => filter_var(env('FIREBASE_CHECK_REVOKED', false), FILTER_VALIDATE_BOOLEAN),
+        'clock_leeway_seconds' => (int) env('FIREBASE_CLOCK_LEEWAY_SECONDS', 60),
+    ],
+
 ];
