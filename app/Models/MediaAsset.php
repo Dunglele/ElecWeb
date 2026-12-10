@@ -23,6 +23,11 @@ class MediaAsset extends Model
         'idempotency_key',
         'uploaded_by',
         'metadata_json',
+        'binary_data',
+    ];
+
+    protected $hidden = [
+        'binary_data',
     ];
 
     protected function casts(): array

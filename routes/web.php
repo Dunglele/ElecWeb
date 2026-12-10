@@ -4,6 +4,7 @@ use App\Http\Controllers\Storefront\BrandController;
 use App\Http\Controllers\Storefront\CatalogController;
 use App\Http\Controllers\Storefront\GuideController;
 use App\Http\Controllers\Storefront\HomeController;
+use App\Http\Controllers\Storefront\MediaAssetController;
 use App\Http\Controllers\Storefront\PreferenceController;
 use App\Http\Controllers\Storefront\ProductController;
 use App\Http\Controllers\Storefront\SearchSuggestController;
@@ -34,6 +35,14 @@ Route::get('/brands', [BrandController::class, 'index'])->name('storefront.brand
 Route::get('/brands/{slug}', [BrandController::class, 'show'])
     ->where('slug', '[A-Za-z0-9\-_]+')
     ->name('storefront.brands.show');
+
+// Public Database-backed PNG Media Assets (transparent product photos stored in `media_assets.binary_data`)
+Route::get('/media/assets/{mediaAsset}/{filename?}', [MediaAssetController::class, 'show'])
+    ->where([
+        'mediaAsset' => '[0-9]+',
+        'filename' => '[A-Za-z0-9\-_.]+',
+    ])
+    ->name('storefront.media.show');
 
 // Public Published CMS Technical Guides / Articles / FAQ / Policies
 Route::get('/guides', [GuideController::class, 'index'])->name('storefront.guides.index');

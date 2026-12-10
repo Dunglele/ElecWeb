@@ -87,8 +87,21 @@
         <section class="rounded-[6px] border border-[#D0D7DE] bg-white p-5 space-y-3">
             <h2 class="text-[16px] font-semibold text-[#004A85]">4. Hình ảnh, Pinout &amp; Datasheet PDF</h2>
             <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <div class="space-y-1">
-                    <label for="ew-prod-img" class="block text-[13px] font-semibold">Ảnh linh kiện (WebP/PNG/JPG)</label>
+                <div class="space-y-2">
+                    <label for="ew-prod-img" class="block text-[13px] font-semibold">Ảnh linh kiện (tự động tách nền → PNG lưu database)</label>
+                    @if ($isEdit && filled($product->image_path))
+                        <div class="flex items-center gap-3 rounded-[4px] border border-[#D0D7DE] bg-[#F4F6F9] p-2.5">
+                            <img
+                                src="{{ $product->image_path }}"
+                                alt="{{ $product->mpn }}"
+                                class="h-16 w-16 rounded-[4px] border border-[#D0D7DE] bg-[repeating-conic-gradient(#e5e7eb_0%_25%,#ffffff_0%_50%)] [background-size:12px_12px] object-contain p-1"
+                            >
+                            <div class="min-w-0 text-[12px] text-[#4A5568]">
+                                <div class="font-semibold text-[#1A202C]">Ảnh hiện tại</div>
+                                <div class="ew-mono truncate">{{ $product->image_path }}</div>
+                            </div>
+                        </div>
+                    @endif
                     <input id="ew-prod-img" type="file" name="image" accept=".webp,.png,.jpg,.jpeg" class="block w-full text-[13px]">
                 </div>
                 <div class="space-y-1">

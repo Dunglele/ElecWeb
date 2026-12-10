@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\Catalog\CatalogQueryService;
 use App\Services\Catalog\EngineeringUnitNormalizer;
 use App\Services\Media\CloudinarySignedUploadService;
+use App\Services\Media\DatabaseMediaStorageService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,7 @@ class ProductAdminService
         private readonly ProductSpreadsheetCodec $spreadsheetCodec,
         private readonly EngineeringUnitNormalizer $unitNormalizer,
         private readonly ?CloudinarySignedUploadService $cloudinaryUpload = null,
+        private readonly ?DatabaseMediaStorageService $databaseMedia = null,
     ) {}
 
     /**
@@ -46,13 +48,19 @@ class ProductAdminService
     ): Product {
         $oldSnapshot = $existing ? $existing->only(['elecweb_sku', 'mpn', 'base_price', 'lifecycle_status', 'is_active']) : null;
 
-        // Upload new product image BEFORE mutating DB so upload failures retain the existing image untouched!
+        // Upload/process new product image BEFORE mutating DB so failures retain the existing image untouched!
         $uploadedImageUrl = null;
         if ($imageFile !== null) {
             $uploader = $this->cloudinaryUpload ?? app(CloudinarySignedUploadService::class);
+            $dbStorage = $this->databaseMedia ?? app(DatabaseMediaStorageService::class);
+
             if ($uploader->shouldUseCloudinary()) {
                 $uploaded = $uploader->uploadPublicImage($imageFile, 'product_image', $actor);
                 $uploadedImageUrl = (string) $uploaded['asset']->secure_url;
+            } elseif ($dbStorage->shouldUseDatabase()) {
+                $slugHint = trim((string) ($data['mpn'] ?? $data['elecweb_sku'] ?? $existing?->mpn ?? 'product'));
+                $asset = $dbStorage->storeUploadedProductImage($imageFile, $actor, $slugHint);
+                $uploadedImageUrl = (string) $asset->secure_url;
             } else {
                 $uploadedImageUrl = '/storage/'.$imageFile->store('products/images', 'public');
             }

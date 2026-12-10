@@ -10,7 +10,14 @@ return [
     | stay on the private `local` filesystem disk and are forbidden here.
     */
 
-    'public_driver' => env('MEDIA_PUBLIC_DRIVER', 'local'), // local | cloudinary
+    'public_driver' => env('MEDIA_PUBLIC_DRIVER', 'local'), // local | database | cloudinary
+
+    'product_images' => [
+        'auto_remove_background' => (bool) env('MEDIA_AUTO_REMOVE_BG', true),
+        'max_dimension' => (int) env('MEDIA_PRODUCT_MAX_DIMENSION', 800),
+        'padding_ratio' => 0.06,
+        'bg_fuzz_percent' => 11.0,
+    ],
 
     'cloudinary' => [
         'cloud_name' => env('CLOUDINARY_CLOUD_NAME', ''),

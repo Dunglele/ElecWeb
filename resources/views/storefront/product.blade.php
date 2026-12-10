@@ -429,7 +429,7 @@
                 data-slider-track
                 tabindex="0"
                 aria-label="Danh sách linh kiện liên quan"
-                class="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory scroll-smooth"
+                class="flex items-stretch gap-3 overflow-x-auto pb-2 snap-x snap-mandatory scroll-smooth"
             >
                 @foreach ($relatedItems as $rp)
                     @php
@@ -443,23 +443,31 @@
                         if ($rpPrice <= 0 && $rpTiers->isNotEmpty()) {
                             $rpPrice = (float) $rpTiers->sortBy('min_qty')->first()->unit_price;
                         }
+                        $rpDatasheet = null;
+                        if ($rp->relationLoaded('documents')) {
+                            $dsDoc = $rp->documents->first(fn ($d) => ($d->doc_type ?? '') === 'datasheet');
+                            if ($dsDoc) {
+                                $rpDatasheet = $resolveDocUrl($dsDoc);
+                            }
+                        }
                     @endphp
-                    <div class="w-[272px] sm:w-[292px] shrink-0 snap-start">
+                    <div class="flex w-[276px] sm:w-[292px] shrink-0 snap-start">
                         <x-compact-product-card
+                            class="w-full"
                             :product-id="$rp->id"
                             :mpn="$rp->mpn"
                             :sku="$rp->elecweb_sku"
                             :brand="$rp->brand->name ?? '—'"
-                            :name="$rp->name"
+                            :description="$rp->short_description ?: $rp->name"
                             :url="$rpUrl"
-                            :image="$rp->image_optimized_url ?? ($rp->image_path ?: '/images/component-placeholder.svg')"
+                            :image-url="$rp->image_optimized_url ?? ($rp->image_path ?: '/images/component-placeholder.svg')"
+                            :datasheet-url="$rpDatasheet"
                             :stock="$rpAvail"
                             :price-excl="$rpPrice"
                             :vat-rate="(float) ($rp->vat_rate ?? 0.1)"
                             :moq="(int) ($rp->moq ?? 1)"
                             :multiple="(int) ($rp->order_multiple ?? 1)"
                             :rohs="(bool) $rp->rohs_compliant"
-                            :lifecycle="strtoupper((string) ($rp->lifecycle_status ?? 'ACTIVE'))"
                         />
                     </div>
                 @endforeach
