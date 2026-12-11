@@ -30,12 +30,22 @@ $defaults = [
     'APP_STORAGE' => '/tmp/storage',
     'APP_CONFIG_CACHE' => '/tmp/bootstrap/cache/config.php',
     'APP_EVENTS_CACHE' => '/tmp/bootstrap/cache/events.php',
-    'APP_PACKAGES_CACHE' => '/tmp/bootstrap/cache/packages.php',
     'APP_ROUTES_CACHE' => '/tmp/bootstrap/cache/routes.php',
     'APP_SERVICES_CACHE' => '/tmp/bootstrap/cache/services.php',
     'VIEW_COMPILED_PATH' => '/tmp/storage/framework/views',
     'LOG_CHANNEL' => 'stderr',
+    'DB_CONNECTION' => 'mongodb',
+    'SESSION_DRIVER' => 'mongodb',
+    'CACHE_STORE' => 'mongodb',
+    'QUEUE_CONNECTION' => 'sync',
+    'MEDIA_PUBLIC_DRIVER' => 'cloudinary',
 ];
+
+// Use pre-discovered bootstrap/cache/packages.php from Vercel build when present;
+// fall back to /tmp so cold starts never attempt writes to the read-only bundle.
+if (! is_file(__DIR__.'/../bootstrap/cache/packages.php')) {
+    $defaults['APP_PACKAGES_CACHE'] = '/tmp/bootstrap/cache/packages.php';
+}
 
 foreach ($defaults as $key => $value) {
     if (getenv($key) === false || getenv($key) === '') {
