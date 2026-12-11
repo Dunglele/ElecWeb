@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="ElecWeb HUIT">
+  <rect x="6" y="6" width="52" height="52" rx="10" fill="#004A85"/>
+  <path d="M2 22h6M2 42h6M56 22h6M56 42h6" stroke="#0070C0" stroke-width="4" stroke-linecap="round"/>
+  <path d="M20 18h24v6H27v6h14v6H27v6h17v6H20V18z" fill="#FFFFFF"/>
+  <circle cx="48" cy="17" r="4.5" fill="#E66E00"/>
+</svg>

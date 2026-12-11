@@ -10,7 +10,7 @@ return [
     | stay on the private `local` filesystem disk and are forbidden here.
     */
 
-    'public_driver' => env('MEDIA_PUBLIC_DRIVER', 'local'), // local | database | cloudinary
+    'public_driver' => env('MEDIA_PUBLIC_DRIVER', 'cloudinary'), // cloudinary | local
 
     'product_images' => [
         'auto_remove_background' => (bool) env('MEDIA_AUTO_REMOVE_BG', true),

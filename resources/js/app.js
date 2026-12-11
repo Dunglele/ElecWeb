@@ -12,6 +12,7 @@ import { initSliders } from './modules/slider.js';
 import { initCmsMedia } from './modules/cms-media.js';
 import { initFirebaseAuth } from './modules/firebase-auth.js';
 import { initVnAddressSelectors } from './modules/vn-address.js';
+import { initN8nChatbot } from './modules/n8n-chatbot.js';
 
 const mountedCleanups = new WeakMap();
 
@@ -46,6 +47,7 @@ function initAll(root = document) {
         initCmsMedia(root),
         initFirebaseAuth(root),
         initVnAddressSelectors(root),
+        initN8nChatbot(root),
     ];
 
     mountedCleanups.set(root, cleanups);

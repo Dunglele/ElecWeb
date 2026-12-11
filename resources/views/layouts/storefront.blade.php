@@ -486,5 +486,8 @@
             </div>
         </div>
     </footer>
+
+    {{-- n8n AI Chatbot Floating Widget (renders when N8N_CHATBOT_ENABLED=true) --}}
+    <x-n8n-chatbot-widget />
 </div>
 @endsection

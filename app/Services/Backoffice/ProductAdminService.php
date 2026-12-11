@@ -15,7 +15,7 @@ use App\Models\User;
 use App\Services\Catalog\CatalogQueryService;
 use App\Services\Catalog\EngineeringUnitNormalizer;
 use App\Services\Media\CloudinarySignedUploadService;
-use App\Services\Media\DatabaseMediaStorageService;
+use App\Services\Media\ProductImageBackgroundRemover;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +30,7 @@ class ProductAdminService
         private readonly ProductSpreadsheetCodec $spreadsheetCodec,
         private readonly EngineeringUnitNormalizer $unitNormalizer,
         private readonly ?CloudinarySignedUploadService $cloudinaryUpload = null,
-        private readonly ?DatabaseMediaStorageService $databaseMedia = null,
+        private readonly ?ProductImageBackgroundRemover $backgroundRemover = null,
     ) {}
 
     /**
@@ -52,15 +52,43 @@ class ProductAdminService
         $uploadedImageUrl = null;
         if ($imageFile !== null) {
             $uploader = $this->cloudinaryUpload ?? app(CloudinarySignedUploadService::class);
-            $dbStorage = $this->databaseMedia ?? app(DatabaseMediaStorageService::class);
 
             if ($uploader->shouldUseCloudinary()) {
-                $uploaded = $uploader->uploadPublicImage($imageFile, 'product_image', $actor);
-                $uploadedImageUrl = (string) $uploaded['asset']->secure_url;
-            } elseif ($dbStorage->shouldUseDatabase()) {
-                $slugHint = trim((string) ($data['mpn'] ?? $data['elecweb_sku'] ?? $existing?->mpn ?? 'product'));
-                $asset = $dbStorage->storeUploadedProductImage($imageFile, $actor, $slugHint);
-                $uploadedImageUrl = (string) $asset->secure_url;
+                $autoRemoveBg = (bool) config('media.product_images.auto_remove_background', true);
+                if ($autoRemoveBg) {
+                    $uploader->assertAllowedPublicScope('product_image');
+                    $uploader->inspectAndValidateImage($imageFile);
+                    $rawPath = $imageFile->getRealPath();
+                    $rawBinary = $rawPath !== false ? file_get_contents($rawPath) : false;
+
+                    if (is_string($rawBinary) && $rawBinary !== '') {
+                        $remover = $this->backgroundRemover ?? app(ProductImageBackgroundRemover::class);
+                        $processed = $remover->processToTransparentPng($rawBinary, true);
+                        $slugHint = trim((string) ($data['mpn'] ?? $data['elecweb_sku'] ?? $existing?->mpn ?? 'product'));
+                        $asset = $uploader->uploadRawPublicImageBinary(
+                            $processed['binary'],
+                            'product_image',
+                            $slugHint,
+                            $actor,
+                            'png',
+                            'image/png',
+                            $processed['width'],
+                            $processed['height'],
+                            [
+                                'original_filename' => mb_substr((string) $imageFile->getClientOriginalName(), 0, 180),
+                                'background_removed' => (bool) ($processed['background_removed'] ?? true),
+                                'transparent_ratio' => $processed['transparent_ratio'] ?? null,
+                                'source' => 'admin_upload',
+                            ]
+                        );
+                        $uploadedImageUrl = (string) $asset->secure_url;
+                    }
+                }
+
+                if ($uploadedImageUrl === null) {
+                    $uploaded = $uploader->uploadPublicImage($imageFile, 'product_image', $actor);
+                    $uploadedImageUrl = (string) $uploaded['asset']->secure_url;
+                }
             } else {
                 $uploadedImageUrl = '/storage/'.$imageFile->store('products/images', 'public');
             }

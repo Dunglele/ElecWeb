@@ -30,7 +30,10 @@
             "dest": "/images/$1"
         },
         {
-            "src": "/(favicon\\.ico|robots\\.txt)",
+            "src": "/(favicon\\.ico|favicon\\.svg|favicon-32x32\\.png|apple-touch-icon\\.png|robots\\.txt)",
+            "headers": {
+                "Cache-Control": "public, max-age=86400"
+            },
             "dest": "/$1"
         },
         {

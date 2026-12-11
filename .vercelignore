@@ -18,9 +18,10 @@
 /node_modules
 /vendor
 
-# Local dev, Docker, docs, QA scripts & tests
+# Local dev, Docker, docs, QA scripts, n8n workflow exports & tests
 /docker
 /docs
+/n8n
 /scripts
 /tests
 compose.yaml

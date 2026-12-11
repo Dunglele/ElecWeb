@@ -174,6 +174,125 @@ class CloudinarySignedUploadService
     }
 
     /**
+     * Upload raw processed image bytes (e.g. background-removed PNG) directly to Cloudinary
+     * via signed server-side upload and persist ONLY metadata + HTTPS `secure_url` in `media_assets`.
+     *
+     * @param  array<string, mixed>  $extraMetadata
+     */
+    public function uploadRawPublicImageBinary(
+        string $binary,
+        string $scope,
+        string $slugHint,
+        ?User $actor = null,
+        string $format = 'png',
+        string $mimeType = 'image/png',
+        ?int $width = null,
+        ?int $height = null,
+        array $extraMetadata = [],
+        bool $overwrite = true
+    ): MediaAsset {
+        $scopeConfig = $this->assertAllowedPublicScope($scope);
+
+        if ($binary === '') {
+            throw new InvalidArgumentException('Dữ liệu nhị phân ảnh rỗng, không thể tải lên Cloudinary.');
+        }
+
+        $maxBytes = (int) config('media.validation.max_bytes', 5 * 1024 * 1024);
+        if (strlen($binary) > $maxBytes) {
+            throw new InvalidArgumentException('Ảnh vượt quá giới hạn dung lượng 5MB để tải lên Cloudinary.');
+        }
+
+        if (! $this->isConfigured()) {
+            throw new RuntimeException('Cloudinary chưa được cấu hình thông tin xác thực máy chủ (CLOUDINARY_CLOUD_NAME / API_KEY / API_SECRET).');
+        }
+
+        $sha256 = hash('sha256', $binary);
+        $cleanSlug = Str::slug($slugHint);
+        if ($cleanSlug === '') {
+            $cleanSlug = 'asset-'.substr($sha256, 0, 12);
+        }
+        $cleanSlug = mb_substr($cleanSlug, 0, 80);
+
+        $timestamp = now()->timestamp;
+        $baseFolder = trim((string) config('media.cloudinary.folder', 'elecweb-huit'), '/');
+        $folder = trim($baseFolder.'/'.$scopeConfig['subfolder'], '/');
+        $publicId = $cleanSlug.'-'.substr($sha256, 0, 8);
+
+        $signedParams = [
+            'folder' => $folder,
+            'overwrite' => $overwrite ? 'true' : 'false',
+            'public_id' => $publicId,
+            'timestamp' => (string) $timestamp,
+            'unique_filename' => 'false',
+        ];
+        $signature = $this->signParameters($signedParams, $this->apiSecret());
+
+        $endpoint = rtrim((string) config('media.cloudinary.upload_endpoint', 'https://api.cloudinary.com/v1_1'), '/')
+            .'/'.rawurlencode($this->cloudName()).'/image/upload';
+        $timeout = max(5, (int) config('media.cloudinary.timeout_seconds', 15));
+
+        $cleanExt = preg_replace('/[^a-z0-9]/', '', strtolower($format)) ?: 'png';
+
+        try {
+            $response = Http::timeout($timeout)
+                ->acceptJson()
+                ->attach('file', $binary, $cleanSlug.'.'.$cleanExt)
+                ->post($endpoint, array_merge($signedParams, [
+                    'api_key' => $this->apiKey(),
+                    'signature' => $signature,
+                ]));
+        } catch (ConnectionException $e) {
+            throw new RuntimeException('Kết nối tới Cloudinary bị gián đoạn hoặc quá thời gian chờ.', 0, $e);
+        }
+
+        if (! $response->successful()) {
+            $apiError = (string) data_get($response->json(), 'error.message', 'Cloudinary trả về mã lỗi HTTP '.$response->status());
+            throw new RuntimeException('Tải ảnh lên Cloudinary thất bại: '.$apiError);
+        }
+
+        $payload = $response->json();
+        if (! is_array($payload)) {
+            throw new RuntimeException('Phản hồi từ Cloudinary không phải JSON hợp lệ.');
+        }
+
+        $secureUrl = trim((string) ($payload['secure_url'] ?? ''));
+        if (! str_starts_with($secureUrl, 'https://') || ! $this->urlHelper->isCloudinaryUrl($secureUrl)) {
+            throw new RuntimeException('Cloudinary không trả về secure_url HTTPS hợp lệ trên domain phân phối tin cậy.');
+        }
+
+        $returnedPublicId = trim((string) ($payload['public_id'] ?? ''));
+        if ($returnedPublicId === '') {
+            throw new RuntimeException('Phản hồi Cloudinary thiếu trường public_id.');
+        }
+
+        return MediaAsset::updateOrCreate(
+            [
+                'provider' => 'cloudinary',
+                'public_id' => mb_substr($returnedPublicId, 0, 255),
+            ],
+            [
+                'scope' => $scope,
+                'asset_id' => isset($payload['asset_id']) ? mb_substr((string) $payload['asset_id'], 0, 128) : null,
+                'version' => isset($payload['version']) ? mb_substr((string) $payload['version'], 0, 64) : null,
+                'secure_url' => mb_substr($secureUrl, 0, 500),
+                'width' => isset($payload['width']) && is_numeric($payload['width']) ? (int) $payload['width'] : $width,
+                'height' => isset($payload['height']) && is_numeric($payload['height']) ? (int) $payload['height'] : $height,
+                'bytes' => isset($payload['bytes']) && is_numeric($payload['bytes']) ? (int) $payload['bytes'] : strlen($binary),
+                'format' => isset($payload['format']) ? mb_substr(strtolower((string) $payload['format']), 0, 32) : $cleanExt,
+                'mime_type' => $mimeType,
+                'sha256' => $sha256,
+                'idempotency_key' => null,
+                'uploaded_by' => $actor?->id,
+                'metadata_json' => array_merge([
+                    'resource_type' => (string) ($payload['resource_type'] ?? 'image'),
+                    'etag' => isset($payload['etag']) ? (string) $payload['etag'] : null,
+                    'folder' => $folder,
+                ], $extraMetadata),
+            ]
+        );
+    }
+
+    /**
      * Store a validated public image on local `public` disk and record a `MediaAsset` row
      * (used when `MEDIA_PUBLIC_DRIVER=local`). Still enforces exact same MIME/magic/size/dimension guards!
      */

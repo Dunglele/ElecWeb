@@ -51,4 +51,18 @@ return [
         'clock_leeway_seconds' => (int) env('FIREBASE_CLOCK_LEEWAY_SECONDS', 60),
     ],
 
+    'n8n_chatbot' => [
+        'enabled' => filter_var(env('N8N_CHATBOT_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'webhook_url' => trim((string) env('N8N_WEBHOOK_URL', '')),
+        'method' => strtoupper(trim((string) env('N8N_WEBHOOK_METHOD', 'POST'))),
+        'auth_header' => trim((string) env('N8N_WEBHOOK_AUTH_HEADER', 'X-N8N-Webhook-Secret')),
+        'auth_token' => (string) env('N8N_WEBHOOK_AUTH_TOKEN', ''),
+        'timeout_seconds' => max(5, min(60, (int) env('N8N_WEBHOOK_TIMEOUT_SECONDS', 25))),
+        'title' => (string) env('N8N_CHATBOT_TITLE', 'Trợ lý Kỹ thuật ElecWeb AI'),
+        'welcome_message' => (string) env(
+            'N8N_CHATBOT_WELCOME',
+            'Xin chào! Tôi là trợ lý AI của ElecWeb HUIT. Bạn cần tra cứu mã linh kiện (MPN), tìm linh kiện thay thế, kiểm tra tồn kho hay hỗ trợ đơn hàng?'
+        ),
+    ],
+
 ];

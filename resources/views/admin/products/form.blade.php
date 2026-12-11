@@ -88,7 +88,7 @@
             <h2 class="text-[16px] font-semibold text-[#004A85]">4. Hình ảnh, Pinout &amp; Datasheet PDF</h2>
             <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div class="space-y-2">
-                    <label for="ew-prod-img" class="block text-[13px] font-semibold">Ảnh linh kiện (tự động tách nền → PNG lưu database)</label>
+                    <label for="ew-prod-img" class="block text-[13px] font-semibold">Ảnh linh kiện (tự động tách nền → đồng bộ lên Cloudinary)</label>
                     @if ($isEdit && filled($product->image_path))
                         <div class="flex items-center gap-3 rounded-[4px] border border-[#D0D7DE] bg-[#F4F6F9] p-2.5">
                             <img

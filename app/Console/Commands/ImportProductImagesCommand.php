@@ -4,26 +4,31 @@ namespace App\Console\Commands;
 
 use App\Models\MediaAsset;
 use App\Models\Product;
-use App\Services\Media\DatabaseMediaStorageService;
+use App\Services\Media\CloudinarySignedUploadService;
+use App\Services\Media\ProductImageBackgroundRemover;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Imports product images from a local directory (named `{elecweb_sku}.{ext}` or `{id:02d}_{elecweb_sku}.{ext}`),
- * automatically removes backgrounds into transparent RGBA `.png`, stores binaries in `media_assets.binary_data`,
- * and updates `products.image_path` to `/media/assets/{id}/{slug}.png`.
+ * Imports product images from a local directory (named `{elecweb_sku}.{ext}`, `{mpn}.{ext}`,
+ * or `{id:02d}_{elecweb_sku}.{ext}`), optionally removes backgrounds into transparent RGBA PNG,
+ * uploads directly to Cloudinary, updates `products.image_path` to the Cloudinary HTTPS `secure_url`,
+ * and purges any legacy database-stored binary PNG assets.
  */
 class ImportProductImagesCommand extends Command
 {
     protected $signature = 'products:import-images
         {directory : Directory containing product image files}
         {--fuzz=11 : Background color fuzz percentage (2-35)}
-        {--replace-old : Delete previously replaced database product_image assets}';
+        {--no-remove-bg : Skip automatic background removal and upload original image}
+        {--keep-legacy-db : Do not purge legacy database-stored binary media_assets}';
 
-    protected $description = 'Auto-remove backgrounds, convert product photos to transparent PNG, and store them in the database';
+    protected $description = 'Process product photos (optional background removal) and upload directly to Cloudinary';
 
-    public function handle(DatabaseMediaStorageService $storage): int
-    {
+    public function handle(
+        CloudinarySignedUploadService $cloudinary,
+        ProductImageBackgroundRemover $remover
+    ): int {
         $dir = rtrim((string) $this->argument('directory'), '/');
         if (! is_dir($dir)) {
             $this->error("Directory not found: {$dir}");
@@ -31,8 +36,15 @@ class ImportProductImagesCommand extends Command
             return self::FAILURE;
         }
 
+        if (! $cloudinary->isConfigured()) {
+            $this->error('Cloudinary chưa được cấu hình (CLOUDINARY_CLOUD_NAME / CLOUDINARY_API_KEY / CLOUDINARY_API_SECRET).');
+
+            return self::FAILURE;
+        }
+
         $defaultFuzz = (float) $this->option('fuzz');
-        $replaceOld = (bool) $this->option('replace-old');
+        $removeBg = ! (bool) $this->option('no-remove-bg');
+        $purgeLegacy = ! (bool) $this->option('keep-legacy-db');
 
         $products = Product::query()->orderBy('id')->get();
         $files = scandir($dir) ?: [];
@@ -46,8 +58,10 @@ class ImportProductImagesCommand extends Command
                 }
                 $stem = pathinfo($fname, PATHINFO_FILENAME);
                 if (
-                    strcasecmp($stem, $product->elecweb_sku) === 0
-                    || preg_match('/^\d+_'.preg_quote($product->elecweb_sku, '/').'$/i', $stem) === 1
+                    strcasecmp($stem, (string) $product->elecweb_sku) === 0
+                    || strcasecmp($stem, (string) $product->mpn) === 0
+                    || strcasecmp($stem, (string) $product->mpn_normalized) === 0
+                    || preg_match('/^\d+_'.preg_quote((string) $product->elecweb_sku, '/').'$/i', $stem) === 1
                 ) {
                     $matchedFile = $dir.'/'.$fname;
                     break;
@@ -67,56 +81,58 @@ class ImportProductImagesCommand extends Command
                 continue;
             }
 
-            $oldAssetId = null;
-            if (is_string($product->image_path) && preg_match('#^/media/assets/(\d+)/#', $product->image_path, $m) === 1) {
-                $oldAssetId = (int) $m[1];
-            }
+            $processed = $remover->processToTransparentPng($raw, $removeBg, null, $defaultFuzz);
 
-            $asset = DB::transaction(function () use ($storage, $raw, $product, $defaultFuzz, $matchedFile, $replaceOld, $oldAssetId): MediaAsset {
-                $newAsset = $storage->storeRawProductImage(
-                    $raw,
-                    $product->mpn ?: $product->elecweb_sku,
-                    null,
-                    [
-                        'product_id' => (int) $product->id,
-                        'elecweb_sku' => (string) $product->elecweb_sku,
-                        'mpn' => (string) $product->mpn,
-                        'original_filename' => basename($matchedFile),
-                        'source' => 'artisan_import',
-                    ],
-                    true,
-                    $defaultFuzz
-                );
+            $asset = $cloudinary->uploadRawPublicImageBinary(
+                $processed['binary'],
+                'product_image',
+                $product->mpn ?: $product->elecweb_sku,
+                null,
+                'png',
+                'image/png',
+                $processed['width'],
+                $processed['height'],
+                [
+                    'product_id' => (int) $product->id,
+                    'elecweb_sku' => (string) $product->elecweb_sku,
+                    'mpn' => (string) $product->mpn,
+                    'original_filename' => basename($matchedFile),
+                    'background_removed' => (bool) ($processed['background_removed'] ?? $removeBg),
+                    'transparent_ratio' => $processed['transparent_ratio'] ?? null,
+                    'source' => 'artisan_cloudinary_import',
+                ]
+            );
 
-                $product->forceFill(['image_path' => $newAsset->secure_url])->save();
-
-                if ($replaceOld && $oldAssetId !== null && $oldAssetId !== (int) $newAsset->id) {
-                    MediaAsset::query()
-                        ->whereKey($oldAssetId)
-                        ->where('provider', 'database')
-                        ->where('scope', 'product_image')
-                        ->delete();
-                }
-
-                return $newAsset;
+            DB::transaction(function () use ($product, $asset): void {
+                $product->forceFill(['image_path' => $asset->secure_url])->save();
             });
 
-            $meta = is_array($asset->metadata_json) ? $asset->metadata_json : [];
-            $ratio = isset($meta['transparent_ratio']) ? round(((float) $meta['transparent_ratio']) * 100, 1).'%' : 'n/a';
             $this->line(sprintf(
-                '  [OK] #%02d %-26s -> %s (%dx%d, %.1f KB, transparent=%s)',
+                '  [OK] #%02d %-26s -> %s (%dx%d, %.1f KB)',
                 $product->id,
                 $product->elecweb_sku,
                 $asset->secure_url,
                 (int) $asset->width,
                 (int) $asset->height,
-                ((int) $asset->bytes) / 1024,
-                $ratio
+                ((int) $asset->bytes) / 1024
             ));
             $updated++;
         }
 
-        $this->info("Done! Stored {$updated}/{$products->count()} transparent PNG product images in database.");
+        if ($purgeLegacy) {
+            $purged = MediaAsset::query()
+                ->where(function ($q): void {
+                    $q->where('provider', 'database')
+                        ->orWhereNotNull('binary_data');
+                })
+                ->delete();
+
+            if ($purged > 0) {
+                $this->info("Purged {$purged} legacy database-stored binary media_assets.");
+            }
+        }
+
+        $this->info("Done! Synced {$updated}/{$products->count()} product images to Cloudinary.");
 
         return self::SUCCESS;
     }

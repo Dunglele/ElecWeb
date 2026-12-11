@@ -1,0 +1,242 @@
+{
+  "name": "ElecWeb HUIT — AI Chatbot Webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "elecweb-huit-chatbot",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "ew-node-webhook",
+      "name": "ElecWeb Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -520,
+        220
+      ],
+      "webhookId": "elecweb-huit-chatbot"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-session-id",
+              "name": "sessionId",
+              "value": "={{ $json.body?.sessionId || $json.sessionId || 'ew-default-session' }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-chat-input",
+              "name": "chatInput",
+              "value": "={{ $json.body?.chatInput || $json.body?.message || $json.chatInput || $json.message || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-locale",
+              "name": "locale",
+              "value": "={{ $json.body?.locale || $json.locale || 'vi' }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-page-url",
+              "name": "page_url",
+              "value": "={{ $json.body?.page_url || $json.page_url || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-user-name",
+              "name": "user_name",
+              "value": "={{ $json.body?.user?.name || 'Khách vãng lai' }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-account-type",
+              "name": "account_type",
+              "value": "={{ $json.body?.user?.account_type || 'guest' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ew-node-prepare",
+      "name": "Prepare Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -280,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "=Bạn là Trợ lý Kỹ thuật AI chính thức của cửa hàng linh kiện điện tử ElecWeb HUIT (140 Lê Trọng Tấn, Tân Phú, TP.HCM).\n\nNgữ cảnh phiên hiện tại:\n- Ngôn ngữ ưu tiên: {{ $json.locale }} (trả lời tiếng Việt nếu 'vi', tiếng Anh nếu 'en')\n- Người dùng: {{ $json.user_name }} (Loại tài khoản: {{ $json.account_type }})\n- Trang đang xem: {{ $json.page_url }}\n\nNhiệm vụ & Quy tắc bắt buộc:\n1. Khi khách hỏi về sản phẩm, mã linh kiện (MPN), SKU, giá bán hoặc tình trạng tồn kho, LUÔN gọi công cụ `search_elecweb_catalog` để lấy dữ liệu thực tế từ hệ thống ElecWeb HUIT.\n2. Tuyệt đối KHÔNG bịa đặt giá bán, số lượng tồn kho hoặc link sản phẩm không có trong kết quả trả về từ công cụ.\n3. Khi giới thiệu sản phẩm tìm được, trình bày ngắn gọn, rõ ràng: Mã MPN, Hãng, Giá hiển thị, Tồn kho, và link sản phẩm đầy đủ.\n4. Kiến thức chính sách ElecWeb HUIT:\n   - Hỗ trợ xuất hóa đơn VAT điện tử cho doanh nghiệp B2B (khách lưu hồ sơ VAT trong mục Tài khoản -> Hồ sơ VAT).\n   - Sinh viên & phòng lab HUIT được hưởng mã ưu đãi (ví dụ HUITSV10 sau khi xác minh tài khoản HUIT) và nhận hàng miễn phí tại Quầy Hỗ trợ Linh kiện cơ sở HUIT.\n   - Linh kiện nhạy cảm tĩnh điện (MCU, IC, MOSFET, cảm biến) được khuyến nghị chọn đóng gói ESD Safe.\n   - Hỗ trợ công cụ BOM (/bom), So sánh linh kiện (/compare), Yêu cầu báo giá RFQ (/account/rfq) và Đổi trả RMA (/account/rma).\n5. Trả lời thân thiện, súc tích, đúng chuyên môn điện tử, không dùng Markdown bảng phức tạp (vì khung chat hiển thị văn bản thuần và tự động biến link https:// thành liên kết nhấn được)."
+        }
+      },
+      "id": "ew-node-agent",
+      "name": "ElecWeb AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "ew-node-gemini",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -120,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Prepare Context').item.json.sessionId }}",
+        "contextWindowLength": 10
+      },
+      "id": "ew-node-memory",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        80,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Tra cứu sản phẩm linh kiện điện tử thực tế (MPN, hãng, mô tả, giá bán, tồn kho, đường dẫn sản phẩm) từ website ElecWeb HUIT theo từ khóa hoặc mã linh kiện.",
+        "url": "={{ ($env.ELECWEB_BASE_URL || 'https://YOUR-VERCEL-DOMAIN.vercel.app') + '/api/search/suggest' }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $fromAI('query', 'Từ khóa hoặc mã MPN cần tìm trên ElecWeb HUIT, ví dụ: STM32, LM2596, ESP32', 'string') }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "ew-node-catalog-tool",
+      "name": "search_elecweb_catalog",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"output\": $json.output, \"session_id\": $('Prepare Context').item.json.sessionId } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "ew-node-respond",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        340,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "ElecWeb Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Context": {
+      "main": [
+        [
+          {
+            "node": "ElecWeb AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "ElecWeb AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "ElecWeb AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_elecweb_catalog": {
+      "ai_tool": [
+        [
+          {
+            "node": "ElecWeb AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ElecWeb AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
