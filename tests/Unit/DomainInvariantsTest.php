@@ -12,7 +12,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductPriceTier;
 use Illuminate\Support\Collection;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class DomainInvariantsTest extends TestCase
 {

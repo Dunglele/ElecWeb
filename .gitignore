@@ -1,16 +1,24 @@
-# Dependencies
+# ==============================================================================
+# Dependencies (installed automatically during build / CI / Vercel)
+# ==============================================================================
 /node_modules
 /vendor
 
-# Vite & Frontend Build Artifacts (built automatically on Vercel)
+# ==============================================================================
+# Frontend Build Outputs & Public Symlinks (built automatically on Vercel)
+# ==============================================================================
 /public/build
 /public/hot
 /public/storage
 
-# Vercel CLI & Build Output
+# ==============================================================================
+# Vercel CLI & Serverless Local Artifacts
+# ==============================================================================
 /.vercel
 
+# ==============================================================================
 # Environment & Secrets (NEVER commit real credentials)
+# ==============================================================================
 .env
 .env.*
 !.env.example
@@ -21,7 +29,9 @@ auth.json
 *.pem
 *.p12
 
-# Storage Runtime, Private Uploads & Backups
+# ==============================================================================
+# Runtime Storage, Private Uploads, Logs & Backups
+# ==============================================================================
 /storage/backups/*
 !/storage/backups/.gitkeep
 /storage/logs/*.log
@@ -37,29 +47,39 @@ auth.json
 /storage/app/public/*
 !/storage/app/public/.gitignore
 
+# ==============================================================================
 # Laravel Bootstrap Cache
+# ==============================================================================
 /bootstrap/cache/*.php
 
-# Databases & Dumps
+# ==============================================================================
+# Legacy Docker / MySQL / QA & Verification Artifacts (not pushed to Git)
+# ==============================================================================
+/docker
+/scripts
+/docs/verification
+compose.yaml
+phpunit.mysql.xml
+
+# ==============================================================================
+# Local Databases, Dumps & Test Caches
+# ==============================================================================
 /database/*.sqlite
 /database/*.sqlite-journal
 *.sql
 *.sql.gz
 *.bson
 /dump/
-
-# Testing & QA Artifacts
 /.phpunit.cache
 .phpunit.result.cache
 /coverage/
 
-# Package Manager Logs
+# ==============================================================================
+# Logs, OS & IDEs
+# ==============================================================================
 npm-debug.log*
-yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-
-# Homestead / Local Dev / OS / IDEs
 Homestead.json
 Homestead.yaml
 .DS_Store
