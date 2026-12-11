@@ -2,11 +2,15 @@
 
 namespace Database\Seeders;
 
+use App\Database\MongoSequence;
 use App\Models\VnAddressDataset;
 use App\Models\VnAdminUnit;
 use App\Services\Address\VnAddressService;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use MongoDB\BSON\UTCDateTime;
+use MongoDB\Laravel\Connection as MongoLaravelConnection;
 use RuntimeException;
 
 class VnAdminUnitSeeder extends Seeder
@@ -121,13 +125,52 @@ class VnAdminUnitSeeder extends Seeder
             ]
         );
 
-        // Chunked idempotent upsert (500 rows/chunk) for fast SQLite & MySQL seeding
-        foreach (array_chunk($rows, 500) as $chunk) {
-            VnAdminUnit::query()->upsert(
-                $chunk,
-                ['code', 'level', 'dataset_version'],
-                ['parent_code', 'name', 'unit_type', 'postal_code', 'search_text', 'status', 'effective_from', 'effective_to', 'updated_at']
-            );
+        // Chunked idempotent MongoDB bulkWrite (500 rows/chunk) for fast Atlas seeding
+        $connection = DB::connection();
+        if ($connection instanceof MongoLaravelConnection) {
+            $collection = $connection->getCollection('vn_admin_units');
+            $nowUtc = new UTCDateTime;
+            $nextId = MongoSequence::nextBatch('vn_admin_units', count($rows));
+
+            foreach (array_chunk($rows, 500) as $chunk) {
+                $ops = [];
+                foreach ($chunk as $row) {
+                    $filter = [
+                        'code' => $row['code'],
+                        'level' => $row['level'],
+                        'dataset_version' => $row['dataset_version'],
+                    ];
+                    $setFields = $row;
+                    unset($setFields['created_at'], $setFields['updated_at']);
+                    $setFields['updated_at'] = $nowUtc;
+
+                    $ops[] = [
+                        'updateOne' => [
+                            $filter,
+                            [
+                                '$set' => $setFields,
+                                '$setOnInsert' => [
+                                    '_id' => $nextId++,
+                                    'created_at' => $nowUtc,
+                                ],
+                            ],
+                            ['upsert' => true],
+                        ],
+                    ];
+                }
+
+                if ($ops !== []) {
+                    $collection->bulkWrite($ops, ['ordered' => false]);
+                }
+            }
+        } else {
+            foreach (array_chunk($rows, 500) as $chunk) {
+                VnAdminUnit::query()->upsert(
+                    $chunk,
+                    ['code', 'level', 'dataset_version'],
+                    ['parent_code', 'name', 'unit_type', 'postal_code', 'search_text', 'status', 'effective_from', 'effective_to', 'updated_at']
+                );
+            }
         }
 
         app(VnAddressService::class)->clearCache($version);

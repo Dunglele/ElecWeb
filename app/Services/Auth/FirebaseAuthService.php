@@ -9,6 +9,7 @@ use App\Services\Account\SecurityService;
 use App\Services\Audit\AuditLogger;
 use App\Services\Cart\CartService;
 use Illuminate\Database\UniqueConstraintViolationException;
+use MongoDB\Driver\Exception\BulkWriteException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -203,7 +204,7 @@ class FirebaseAuthService
                 $created = true;
 
                 return $newUser;
-            } catch (UniqueConstraintViolationException) {
+            } catch (UniqueConstraintViolationException|BulkWriteException) {
                 throw new FirebaseAuthException(
                     'account_link_required',
                     'Tài khoản hoặc liên kết Google đang được xử lý đồng thời. Vui lòng thử lại.',
@@ -397,7 +398,7 @@ class FirebaseAuthService
 
                 return $identity;
             });
-        } catch (UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException|BulkWriteException) {
             throw new FirebaseAuthException(
                 'identity_already_linked',
                 'Liên kết Google này đã tồn tại hoặc đang được xử lý đồng thời.',

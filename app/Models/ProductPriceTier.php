@@ -2,10 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class ProductPriceTier extends Model
+class ProductPriceTier extends BaseMongoModel
 {
     protected $fillable = [
         'product_id',

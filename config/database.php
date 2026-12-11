@@ -17,7 +17,7 @@ return [
     |
     */
 
-    'default' => env('DB_CONNECTION', 'sqlite'),
+    'default' => env('DB_CONNECTION', 'mongodb'),
 
     /*
     |--------------------------------------------------------------------------
@@ -31,6 +31,42 @@ return [
     */
 
     'connections' => [
+
+        'mongodb' => [
+            'driver' => 'mongodb',
+            'dsn' => env('MONGODB_URI'),
+            'host' => env('MONGODB_HOST', '127.0.0.1'),
+            'port' => (int) env('MONGODB_PORT', 27017),
+            'database' => env('MONGODB_DATABASE', 'elecweb_huit'),
+            'username' => env('MONGODB_URI') ? null : env('MONGODB_USERNAME', ''),
+            'password' => env('MONGODB_URI') ? null : env('MONGODB_PASSWORD', ''),
+            'options' => array_filter([
+                'appName' => env('APP_NAME', 'ElecWeb HUIT'),
+                'database' => env('MONGODB_URI') ? null : env('MONGODB_AUTH_SOURCE', 'admin'),
+                'retryWrites' => true,
+                'w' => 'majority',
+                'serverSelectionTimeoutMS' => (int) env('MONGODB_SERVER_SELECTION_TIMEOUT_MS', 10000),
+                'connectTimeoutMS' => (int) env('MONGODB_CONNECT_TIMEOUT_MS', 10000),
+            ], static fn ($value): bool => $value !== null && $value !== ''),
+        ],
+
+        'mongodb_testing' => [
+            'driver' => 'mongodb',
+            'dsn' => env('MONGODB_TEST_URI', env('MONGODB_URI')),
+            'host' => env('MONGODB_HOST', '127.0.0.1'),
+            'port' => (int) env('MONGODB_PORT', 27017),
+            'database' => env('MONGODB_TEST_DATABASE', 'elecweb_huit_testing'),
+            'username' => env('MONGODB_TEST_URI', env('MONGODB_URI')) ? null : env('MONGODB_USERNAME', ''),
+            'password' => env('MONGODB_TEST_URI', env('MONGODB_URI')) ? null : env('MONGODB_PASSWORD', ''),
+            'options' => array_filter([
+                'appName' => env('APP_NAME', 'ElecWeb HUIT Testing'),
+                'database' => env('MONGODB_TEST_URI', env('MONGODB_URI')) ? null : env('MONGODB_AUTH_SOURCE', 'admin'),
+                'retryWrites' => true,
+                'w' => 'majority',
+                'serverSelectionTimeoutMS' => (int) env('MONGODB_SERVER_SELECTION_TIMEOUT_MS', 10000),
+                'connectTimeoutMS' => (int) env('MONGODB_CONNECT_TIMEOUT_MS', 10000),
+            ], static fn ($value): bool => $value !== null && $value !== ''),
+        ],
 
         'sqlite' => [
             'driver' => 'sqlite',

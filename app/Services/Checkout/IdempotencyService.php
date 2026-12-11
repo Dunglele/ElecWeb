@@ -5,6 +5,7 @@ namespace App\Services\Checkout;
 use App\Models\IdempotencyKey;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use MongoDB\Driver\Exception\BulkWriteException;
 
 class IdempotencyService
 {
@@ -91,7 +92,7 @@ class IdempotencyService
                     'locked_until' => now()->addMinutes(2),
                     'expires_at' => now()->addMinutes($ttlMinutes),
                 ]);
-            } catch (UniqueConstraintViolationException) {
+            } catch (UniqueConstraintViolationException|BulkWriteException) {
                 $concurrent = IdempotencyKey::query()
                     ->where('scope', $scope)
                     ->where('actor_type', $actorType)

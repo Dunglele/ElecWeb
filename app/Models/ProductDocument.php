@@ -2,10 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class ProductDocument extends Model
+class ProductDocument extends BaseMongoModel
 {
     protected $fillable = [
         'product_id',

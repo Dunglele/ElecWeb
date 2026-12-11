@@ -2,11 +2,10 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class Attribute extends Model
+class Attribute extends BaseMongoModel
 {
     protected $fillable = [
         'code',
@@ -29,9 +28,12 @@ class Attribute extends Model
 
     public function categories(): BelongsToMany
     {
-        return $this->belongsToMany(Category::class, 'category_attributes')
-            ->withPivot(['is_filterable', 'show_in_table', 'is_required', 'display_order'])
-            ->withTimestamps();
+        return $this->belongsToMany(Category::class, null, 'attribute_ids', 'category_ids');
+    }
+
+    public function categoryAttributes(): HasMany
+    {
+        return $this->hasMany(CategoryAttribute::class)->orderBy('display_order');
     }
 
     public function productValues(): HasMany

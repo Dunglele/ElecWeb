@@ -62,33 +62,57 @@ class PredictiveSearchService
             ->with(['brand', 'inventoryBalance', 'priceTiers']);
 
         if ($scopedCategoryIds !== null) {
-            $partsQuery->whereIn('products.category_id', $scopedCategoryIds);
+            $partsQuery->whereIn('category_id', $scopedCategoryIds);
         }
 
         $partsQuery->where(function (Builder $w) use ($like, $normalizedLike): void {
             if ($normalizedLike !== null) {
-                $w->where('products.mpn_normalized', 'like', $normalizedLike)
-                    ->orWhere('products.mpn', 'like', $like);
+                $w->where('mpn_normalized', 'like', $normalizedLike)
+                    ->orWhere('mpn', 'like', $like);
             } else {
-                $w->where('products.mpn', 'like', $like);
+                $w->where('mpn', 'like', $like);
             }
-            $w->orWhere('products.elecweb_sku', 'like', $like)
-                ->orWhere('products.name', 'like', $like)
-                ->orWhere('products.short_description', 'like', $like);
+            $w->orWhere('elecweb_sku', 'like', $like)
+                ->orWhere('name', 'like', $like)
+                ->orWhere('short_description', 'like', $like);
         });
 
-        if ($normalizedPrefix !== null) {
-            $partsQuery->orderByRaw(
-                'CASE WHEN products.mpn_normalized = ? THEN 0 WHEN products.mpn_normalized LIKE ? THEN 1 ELSE 2 END ASC',
-                [$normalized, $normalizedPrefix]
-            );
+        $candidateParts = $partsQuery
+            ->orderByDesc('is_featured')
+            ->orderBy('mpn')
+            ->limit(30)
+            ->get();
+
+        if ($normalized !== '') {
+            $candidateParts = $candidateParts->sort(static function (Product $a, Product $b) use ($normalized): int {
+                $rank = static function (Product $p) use ($normalized): int {
+                    $norm = strtoupper((string) $p->mpn_normalized);
+                    if ($norm === $normalized) {
+                        return 0;
+                    }
+                    if (str_starts_with($norm, $normalized)) {
+                        return 1;
+                    }
+
+                    return 2;
+                };
+
+                $cmp = $rank($a) <=> $rank($b);
+                if ($cmp !== 0) {
+                    return $cmp;
+                }
+
+                $featCmp = ((int) (bool) $b->is_featured) <=> ((int) (bool) $a->is_featured);
+                if ($featCmp !== 0) {
+                    return $featCmp;
+                }
+
+                return strcmp((string) $a->mpn, (string) $b->mpn);
+            })->values();
         }
 
-        $parts = $partsQuery
-            ->orderByDesc('products.is_featured')
-            ->orderBy('products.mpn')
-            ->limit(6)
-            ->get()
+        $parts = $candidateParts
+            ->take(6)
             ->map(function (Product $product) use ($vatMode): array {
                 return [
                     'mpn' => (string) $product->mpn,

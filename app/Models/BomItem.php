@@ -2,10 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class BomItem extends Model
+class BomItem extends BaseMongoModel
 {
     protected $fillable = [
         'bom_id',

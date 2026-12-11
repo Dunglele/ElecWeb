@@ -2,10 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
-class Role extends Model
+class Role extends BaseMongoModel
 {
     protected $fillable = [
         'name',
@@ -23,12 +22,11 @@ class Role extends Model
 
     public function permissions(): BelongsToMany
     {
-        return $this->belongsToMany(Permission::class, 'role_has_permissions');
+        return $this->belongsToMany(Permission::class, null, 'role_ids', 'permission_ids');
     }
 
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'user_has_roles')
-            ->withPivot(['assigned_by', 'created_at']);
+        return $this->belongsToMany(User::class, null, 'role_ids', 'user_ids');
     }
 }

@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Vercel Serverless Entrypoint for Laravel (ElecWeb HUIT).
+ *
+ * Vercel's serverless filesystem is read-only outside `/tmp`.
+ * Ensure Laravel's runtime storage, compiled views, and bootstrap cache
+ * directories exist under `/tmp` before forwarding the request.
+ */
+$tmpDirectories = [
+    '/tmp/bootstrap/cache',
+    '/tmp/storage/app/private',
+    '/tmp/storage/app/public',
+    '/tmp/storage/framework/cache/data',
+    '/tmp/storage/framework/sessions',
+    '/tmp/storage/framework/testing',
+    '/tmp/storage/framework/views',
+    '/tmp/storage/logs',
+];
+
+foreach ($tmpDirectories as $directory) {
+    if (! is_dir($directory)) {
+        @mkdir($directory, 0775, true);
+    }
+}
+
+$defaults = [
+    'APP_STORAGE' => '/tmp/storage',
+    'APP_CONFIG_CACHE' => '/tmp/bootstrap/cache/config.php',
+    'APP_EVENTS_CACHE' => '/tmp/bootstrap/cache/events.php',
+    'APP_PACKAGES_CACHE' => '/tmp/bootstrap/cache/packages.php',
+    'APP_ROUTES_CACHE' => '/tmp/bootstrap/cache/routes.php',
+    'APP_SERVICES_CACHE' => '/tmp/bootstrap/cache/services.php',
+    'VIEW_COMPILED_PATH' => '/tmp/storage/framework/views',
+    'LOG_CHANNEL' => 'stderr',
+];
+
+foreach ($defaults as $key => $value) {
+    if (getenv($key) === false || getenv($key) === '') {
+        putenv("{$key}={$value}");
+        $_ENV[$key] = $value;
+        $_SERVER[$key] = $value;
+    }
+}
+
+require __DIR__.'/../public/index.php';

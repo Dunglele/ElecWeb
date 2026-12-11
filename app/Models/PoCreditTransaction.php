@@ -2,10 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class PoCreditTransaction extends Model
+class PoCreditTransaction extends BaseMongoModel
 {
     public const UPDATED_AT = null;
 

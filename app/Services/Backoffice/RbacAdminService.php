@@ -157,16 +157,7 @@ class RbacAdminService
             $oldRoles = $lockedUser->roles->pluck('name')->values()->all();
             $oldActive = (bool) $lockedUser->is_active;
 
-            $syncData = [];
-            $now = now();
-            foreach ($cleanRoleIds as $rid) {
-                $syncData[$rid] = [
-                    'assigned_by' => $actor->id,
-                    'created_at' => $now,
-                ];
-            }
-
-            $lockedUser->roles()->sync($syncData);
+            $lockedUser->roles()->sync($cleanRoleIds);
             if ($isActive !== null && $oldActive !== $isActive) {
                 $lockedUser->update(['is_active' => $isActive]);
             }

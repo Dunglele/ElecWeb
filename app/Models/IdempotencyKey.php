@@ -2,10 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class IdempotencyKey extends Model
+class IdempotencyKey extends BaseMongoModel
 {
     protected $fillable = [
         'scope',

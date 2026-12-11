@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'default' => env('QUEUE_CONNECTION', 'database'),
+    'default' => env('QUEUE_CONNECTION', 'sync'),
 
     /*
     |--------------------------------------------------------------------------
@@ -33,6 +33,15 @@ return [
 
         'sync' => [
             'driver' => 'sync',
+        ],
+
+        'mongodb' => [
+            'driver' => 'mongodb',
+            'connection' => env('MONGODB_QUEUE_CONNECTION', 'mongodb'),
+            'table' => env('MONGODB_QUEUE_COLLECTION', 'jobs'),
+            'queue' => env('MONGODB_QUEUE', 'default'),
+            'retry_after' => (int) env('MONGODB_QUEUE_RETRY_AFTER', 90),
+            'after_commit' => false,
         ],
 
         'database' => [
@@ -103,7 +112,7 @@ return [
     */
 
     'batching' => [
-        'database' => env('DB_CONNECTION', 'sqlite'),
+        'database' => env('DB_CONNECTION', 'mongodb'),
         'table' => 'job_batches',
     ],
 
@@ -121,8 +130,8 @@ return [
     */
 
     'failed' => [
-        'driver' => env('QUEUE_FAILED_DRIVER', 'database-uuids'),
-        'database' => env('DB_CONNECTION', 'sqlite'),
+        'driver' => env('QUEUE_FAILED_DRIVER', 'mongodb'),
+        'database' => env('DB_CONNECTION', 'mongodb'),
         'table' => 'failed_jobs',
     ],
 

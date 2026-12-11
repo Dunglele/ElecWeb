@@ -2,10 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class UserVerification extends Model
+class UserVerification extends BaseMongoModel
 {
     protected $fillable = [
         'user_id',

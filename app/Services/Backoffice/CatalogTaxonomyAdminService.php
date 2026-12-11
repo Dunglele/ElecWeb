@@ -87,14 +87,14 @@ class CatalogTaxonomyAdminService
      */
     public function syncCategorySchema(Category $category, array $schemaRows, User $actor, ?Request $request = null): Category
     {
-        $oldSchema = $category->attributes()
+        $oldSchema = $category->categoryAttributes()
             ->get()
-            ->mapWithKeys(static fn (Attribute $a): array => [
-                (int) $a->id => [
-                    'is_filterable' => (bool) $a->pivot->is_filterable,
-                    'show_in_table' => (bool) $a->pivot->show_in_table,
-                    'is_required' => (bool) $a->pivot->is_required,
-                    'display_order' => (int) $a->pivot->display_order,
+            ->mapWithKeys(static fn ($row): array => [
+                (int) $row->attribute_id => [
+                    'is_filterable' => (bool) $row->is_filterable,
+                    'show_in_table' => (bool) $row->show_in_table,
+                    'is_required' => (bool) $row->is_required,
+                    'display_order' => (int) $row->display_order,
                 ],
             ])
             ->all();
@@ -123,7 +123,7 @@ class CatalogTaxonomyAdminService
         }
 
         DB::transaction(function () use ($category, $syncPayload, $actor, $request, $oldSchema): void {
-            $category->attributes()->sync($syncPayload);
+            $category->syncCategoryAttributes($syncPayload);
 
             $this->auditLogger->record(
                 $actor,
@@ -154,6 +154,7 @@ class CatalogTaxonomyAdminService
 
         DB::transaction(function () use ($category, $actor, $request, $snapshot): void {
             $id = (int) $category->id;
+            $category->categoryAttributes()->delete();
             $category->attributes()->detach();
             $category->delete();
 

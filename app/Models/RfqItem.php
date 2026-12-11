@@ -2,10 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class RfqItem extends Model
+class RfqItem extends BaseMongoModel
 {
     protected $fillable = [
         'rfq_id',

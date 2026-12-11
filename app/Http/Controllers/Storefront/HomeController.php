@@ -31,7 +31,7 @@ class HomeController extends Controller
             $featuredProducts = Product::query()
                 ->where('is_active', true)
                 ->where('lifecycle_status', '!=', 'draft')
-                ->whereHas('brand', static fn ($b) => $b->where('brands.is_active', true))
+                ->whereHas('brand', static fn ($b) => $b->where('is_active', true))
                 ->with(['brand', 'inventoryBalance', 'priceTiers', 'documents'])
                 ->orderByDesc('is_featured')
                 ->orderByDesc('is_new')

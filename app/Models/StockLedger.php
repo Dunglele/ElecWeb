@@ -3,10 +3,9 @@
 namespace App\Models;
 
 use App\Enums\StockMovementType;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class StockLedger extends Model
+class StockLedger extends BaseMongoModel
 {
     public const UPDATED_AT = null;
 

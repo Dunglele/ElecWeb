@@ -2,10 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class UserOauthIdentity extends Model
+class UserOauthIdentity extends BaseMongoModel
 {
     protected $fillable = [
         'user_id',

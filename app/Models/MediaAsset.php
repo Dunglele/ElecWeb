@@ -2,10 +2,11 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Casts\Attribute as EloquentAttribute;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use MongoDB\BSON\Binary;
 
-class MediaAsset extends Model
+class MediaAsset extends BaseMongoModel
 {
     protected $fillable = [
         'provider',
@@ -38,6 +39,26 @@ class MediaAsset extends Model
             'bytes' => 'integer',
             'metadata_json' => 'array',
         ];
+    }
+
+    protected function binaryData(): EloquentAttribute
+    {
+        return EloquentAttribute::make(
+            get: static function (mixed $value): ?string {
+                if ($value instanceof Binary) {
+                    return $value->getData();
+                }
+
+                return is_string($value) ? $value : null;
+            },
+            set: static function (mixed $value): mixed {
+                if ($value instanceof Binary || $value === null || $value === '') {
+                    return $value;
+                }
+
+                return new Binary((string) $value, Binary::TYPE_GENERIC);
+            },
+        );
     }
 
     public function uploader(): BelongsTo

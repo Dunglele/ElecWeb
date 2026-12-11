@@ -11,6 +11,7 @@ use App\Services\Catalog\CmsReadService;
 use App\Services\Settings\RuntimeSettings;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\View as BladeView;
@@ -32,6 +33,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if (
+            $this->app->environment('production')
+            && (
+                (bool) env('VERCEL', false)
+                || str_starts_with((string) config('app.url', ''), 'https://')
+            )
+        ) {
+            URL::forceScheme('https');
+        }
+
         View::composer(['layouts.storefront', 'storefront.*'], function (BladeView $view): void {
             $data = $view->getData();
             $settings = app(RuntimeSettings::class);

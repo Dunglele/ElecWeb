@@ -47,20 +47,14 @@ class SecurityService
     {
         $currentId = $request->hasSession() ? $request->session()->getId() : '';
 
-        if (! Schema::hasTable('sessions')) {
-            return [[
-                'id' => $currentId,
-                'ip_address' => (string) ($request->ip() ?? '127.0.0.1'),
-                'user_agent' => (string) ($request->userAgent() ?: 'Trình duyệt hiện tại'),
-                'last_active' => now()->format('d/m/Y H:i'),
-                'is_current' => true,
-            ]];
+        try {
+            $rows = DB::table('sessions')
+                ->where('user_id', (int) $user->id)
+                ->orderByDesc('last_activity')
+                ->get();
+        } catch (\Throwable) {
+            $rows = collect();
         }
-
-        $rows = DB::table('sessions')
-            ->where('user_id', $user->id)
-            ->orderByDesc('last_activity')
-            ->get();
 
         if ($rows->isEmpty()) {
             return [[
@@ -73,12 +67,24 @@ class SecurityService
         }
 
         return $rows->map(static function ($row) use ($currentId): array {
+            $data = (array) $row;
+            $sessionId = (string) ($data['id'] ?? $data['_id'] ?? '');
+            $lastActivityRaw = $data['last_activity'] ?? null;
+
+            if ($lastActivityRaw instanceof \MongoDB\BSON\UTCDateTime) {
+                $lastActive = Carbon::instance($lastActivityRaw->toDateTime())->setTimezone(config('app.timezone', 'Asia/Ho_Chi_Minh'))->format('d/m/Y H:i');
+            } elseif ($lastActivityRaw instanceof \DateTimeInterface) {
+                $lastActive = Carbon::instance($lastActivityRaw)->setTimezone(config('app.timezone', 'Asia/Ho_Chi_Minh'))->format('d/m/Y H:i');
+            } else {
+                $lastActive = Carbon::createFromTimestamp((int) $lastActivityRaw)->format('d/m/Y H:i');
+            }
+
             return [
-                'id' => (string) $row->id,
-                'ip_address' => (string) ($row->ip_address ?? '—'),
-                'user_agent' => (string) ($row->user_agent ?? 'Trình duyệt'),
-                'last_active' => Carbon::createFromTimestamp((int) $row->last_activity)->format('d/m/Y H:i'),
-                'is_current' => (string) $row->id === $currentId,
+                'id' => $sessionId,
+                'ip_address' => (string) ($data['ip_address'] ?? '—'),
+                'user_agent' => (string) ($data['user_agent'] ?? 'Trình duyệt'),
+                'last_active' => $lastActive,
+                'is_current' => $sessionId === $currentId,
             ];
         })->values()->all();
     }
@@ -260,11 +266,13 @@ class SecurityService
         $currentId = $request->hasSession() ? $request->session()->getId() : '';
         $deleted = 0;
 
-        if (Schema::hasTable('sessions')) {
+        try {
             $deleted = DB::table('sessions')
-                ->where('user_id', $user->id)
+                ->where('user_id', (int) $user->id)
                 ->when($currentId !== '', fn ($q) => $q->where('id', '!=', $currentId))
                 ->delete();
+        } catch (\Throwable) {
+            $deleted = 0;
         }
 
         // Rotate remember_token to immediately invalidate persistent remember-me cookies on other devices

@@ -1,0 +1,41 @@
+# Exclude non-runtime files from Vercel deployment & serverless bundles
+/.git
+/.github
+/.vercel
+/.vscode
+/.idea
+/.phpunit.cache
+.phpunit.result.cache
+
+# Environment & local secrets (configure via Vercel Project Environment Variables)
+.env
+.env.*
+!.env.example
+*firebase-adminsdk*.json
+*service-account*.json
+
+# Dependencies installed during Vercel build
+/node_modules
+/vendor
+
+# Local dev, Docker, docs, QA scripts & tests
+/docker
+/docs
+/scripts
+/tests
+compose.yaml
+phpunit.xml
+phpunit.mysql.xml
+README.md
+
+# Local backups, logs & SQLite databases
+/storage/backups
+/storage/logs/*.log
+/storage/framework/cache/data/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/database/*.sqlite
+/database/*.sqlite-journal
+*.sql
+*.sql.gz
+*.bson

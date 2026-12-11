@@ -3,11 +3,10 @@
 namespace App\Models;
 
 use App\Enums\RfqStatus;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class Rfq extends Model
+class Rfq extends BaseMongoModel
 {
     protected $fillable = [
         'rfq_code',

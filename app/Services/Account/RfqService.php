@@ -33,7 +33,7 @@ class RfqService
         $product = Product::query()
             ->where('is_active', true)
             ->where('lifecycle_status', '!=', 'draft')
-            ->whereHas('brand', static fn ($b) => $b->where('brands.is_active', true))
+            ->whereHas('brand', static fn ($b) => $b->where('is_active', true))
             ->where(function ($q) use ($cleanCode, $normMpn): void {
                 $q->where('elecweb_sku', $cleanCode)
                     ->orWhere('mpn', $cleanCode);

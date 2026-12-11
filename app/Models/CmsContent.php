@@ -2,10 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class CmsContent extends Model
+class CmsContent extends BaseMongoModel
 {
     protected $fillable = [
         'type',

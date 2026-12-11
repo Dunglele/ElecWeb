@@ -15,7 +15,7 @@ return [
     |
     */
 
-    'default' => env('CACHE_STORE', 'database'),
+    'default' => env('CACHE_STORE', 'mongodb'),
 
     /*
     |--------------------------------------------------------------------------
@@ -37,6 +37,16 @@ return [
         'array' => [
             'driver' => 'array',
             'serialize' => false,
+        ],
+
+        'mongodb' => [
+            'driver' => 'mongodb',
+            'connection' => env('MONGODB_CACHE_CONNECTION', 'mongodb'),
+            'collection' => env('MONGODB_CACHE_COLLECTION', 'cache'),
+            'lock_connection' => env('MONGODB_CACHE_LOCK_CONNECTION', 'mongodb'),
+            'lock_collection' => env('MONGODB_CACHE_LOCK_COLLECTION', 'cache_locks'),
+            'lock_lottery' => [2, 100],
+            'lock_timeout' => 86400,
         ],
 
         'database' => [

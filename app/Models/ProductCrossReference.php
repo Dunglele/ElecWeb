@@ -2,11 +2,10 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use InvalidArgumentException;
 
-class ProductCrossReference extends Model
+class ProductCrossReference extends BaseMongoModel
 {
     protected $fillable = [
         'product_id',

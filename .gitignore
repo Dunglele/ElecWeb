@@ -1,27 +1,71 @@
-/.phpunit.cache
+# Dependencies
 /node_modules
+/vendor
+
+# Vite & Frontend Build Artifacts (built automatically on Vercel)
 /public/build
 /public/hot
 /public/storage
-/storage/*.key
-/storage/backups/*
-!/storage/backups/.gitkeep
-/vendor
+
+# Vercel CLI & Build Output
+/.vercel
+
+# Environment & Secrets (NEVER commit real credentials)
 .env
 .env.*
 !.env.example
+/storage/*.key
+auth.json
+*firebase-adminsdk*.json
+*service-account*.json
+*.pem
+*.p12
+
+# Storage Runtime, Private Uploads & Backups
+/storage/backups/*
+!/storage/backups/.gitkeep
+/storage/logs/*.log
+!/storage/logs/.gitignore
+/storage/framework/cache/data/*
+!/storage/framework/cache/data/.gitignore
+/storage/framework/sessions/*
+!/storage/framework/sessions/.gitignore
+/storage/framework/views/*
+!/storage/framework/views/.gitignore
+/storage/app/private/*
+!/storage/app/private/.gitignore
+/storage/app/public/*
+!/storage/app/public/.gitignore
+
+# Laravel Bootstrap Cache
+/bootstrap/cache/*.php
+
+# Databases & Dumps
+/database/*.sqlite
+/database/*.sqlite-journal
+*.sql
+*.sql.gz
+*.bson
+/dump/
+
+# Testing & QA Artifacts
+/.phpunit.cache
 .phpunit.result.cache
+/coverage/
+
+# Package Manager Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Homestead / Local Dev / OS / IDEs
 Homestead.json
 Homestead.yaml
-auth.json
-npm-debug.log
-yarn-error.log
+.DS_Store
+Thumbs.db
 /.fleet
 /.idea
 /.nova
 /.vscode
 /.zed
-/database/*.sqlite
-/database/*.sqlite-journal
-*.sql
-*.sql.gz

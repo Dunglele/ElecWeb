@@ -10,6 +10,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use MongoDB\Driver\Exception\BulkWriteException;
 use RuntimeException;
 
 /**
@@ -157,7 +158,7 @@ class CloudinarySignedUploadService
                     'client_idempotency_key' => $rawClientKey,
                 ],
             ]);
-        } catch (QueryException $e) {
+        } catch (QueryException|BulkWriteException $e) {
             // Handle concurrent race on unique `idempotency_key` cleanly
             if ($scopedKey !== null) {
                 $existing = $this->resolveExistingIdempotentAsset($scopedKey, $scope, (int) $actor->id, $inspection['sha256']);

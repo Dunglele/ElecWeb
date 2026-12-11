@@ -3,10 +3,9 @@
 namespace App\Models;
 
 use App\Enums\RmaStatus;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class RmaItem extends Model
+class RmaItem extends BaseMongoModel
 {
     protected $fillable = [
         'rma_id',

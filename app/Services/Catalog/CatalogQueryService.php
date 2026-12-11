@@ -5,13 +5,16 @@ namespace App\Services\Catalog;
 use App\Models\Attribute;
 use App\Models\Brand;
 use App\Models\Category;
+use App\Models\CategoryAttribute;
+use App\Models\InventoryBalance;
 use App\Models\Product;
 use App\Models\ProductAttributeValue;
 use App\Models\ProductPriceTier;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator as ConcreteLengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 class CatalogQueryService
 {
@@ -170,12 +173,11 @@ class CatalogQueryService
 
         // Brand facet counts: apply ALL active filters EXCEPT 'brand' so (N) excludes filtered-out SKUs
         $brandFacetQuery = $this->buildFilteredQuery($filterState, $attributesByCode, excludeFacet: 'brand');
-        $brandCounts = $brandFacetQuery
-            ->select('products.brand_id', DB::raw('COUNT(*) as aggregate'))
-            ->groupBy('products.brand_id')
-            ->pluck('aggregate', 'brand_id')
-            ->map(static fn ($c): int => (int) $c)
-            ->all();
+        $brandCounts = [];
+        foreach ($brandFacetQuery->get(['brand_id']) as $row) {
+            $bid = (int) $row->brand_id;
+            $brandCounts[$bid] = ($brandCounts[$bid] ?? 0) + 1;
+        }
 
         $brandsWithCounts = $activeBrands->map(function (Brand $brand) use ($brandCounts): Brand {
             $cloned = clone $brand;
@@ -187,24 +189,16 @@ class CatalogQueryService
         // Main filtered query (ALL active filters applied)
         $query = $this->buildFilteredQuery($filterState, $attributesByCode);
 
-        // Apply strict whitelisted sorting
-        $appliedSort = $this->applySort($query, $this->cleanString($input['sort'] ?? null, 80), $attributesByCode);
-
         // Whitelist page_size / per_page to 25 / 50 / 100
         $pageSize = $this->resolvePageSize($input['page_size'] ?? $input['per_page'] ?? null);
 
-        // Eager load all relations needed by storefront.catalog without N+1
-        $products = (clone $query)
-            ->with([
-                'brand',
-                'category.parent',
-                'inventoryBalance',
-                'priceTiers',
-                'documents',
-                'attributeValues.attribute',
-            ])
-            ->paginate($pageSize)
-            ->withQueryString();
+        // Apply strict whitelisted sorting & paginate (handles MongoDB native sorts + cross-collection sorts)
+        [$appliedSort, $products] = $this->applySortAndPaginate(
+            $query,
+            $this->cleanString($input['sort'] ?? null, 80),
+            $attributesByCode,
+            $pageSize
+        );
 
         // Build parametric attribute filter boxes + cross-filtered option counts (no N+1)
         $attributeFilters = $this->buildAttributeFilters(
@@ -255,10 +249,10 @@ class CatalogQueryService
     public function baseActiveProductQuery(): Builder
     {
         return Product::query()
-            ->where('products.is_active', true)
-            ->where('products.lifecycle_status', '!=', 'draft')
+            ->where('is_active', true)
+            ->where('lifecycle_status', '!=', 'draft')
             ->whereHas('brand', static function (Builder $b): void {
-                $b->where('brands.is_active', true);
+                $b->where('is_active', true);
             });
     }
 
@@ -269,21 +263,28 @@ class CatalogQueryService
         $normalized = Product::normalizeMpn($keyword);
         $normalizedLike = $normalized !== '' ? '%'.self::escapeLike($normalized).'%' : null;
 
-        $query->where(function (Builder $w) use ($like, $normalizedLike): void {
+        $matchingBrandIds = Brand::query()
+            ->where('is_active', true)
+            ->where('name', 'like', $like)
+            ->pluck('id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        $query->where(function (Builder $w) use ($like, $normalizedLike, $matchingBrandIds): void {
             if ($normalizedLike !== null) {
-                $w->where('products.mpn_normalized', 'like', $normalizedLike)
-                    ->orWhere('products.mpn', 'like', $like);
+                $w->where('mpn_normalized', 'like', $normalizedLike)
+                    ->orWhere('mpn', 'like', $like);
             } else {
-                $w->where('products.mpn', 'like', $like);
+                $w->where('mpn', 'like', $like);
             }
 
-            $w->orWhere('products.elecweb_sku', 'like', $like)
-                ->orWhere('products.name', 'like', $like)
-                ->orWhere('products.short_description', 'like', $like)
-                ->orWhereHas('brand', function (Builder $b) use ($like): void {
-                    $b->where('brands.is_active', true)
-                        ->where('brands.name', 'like', $like);
-                });
+            $w->orWhere('elecweb_sku', 'like', $like)
+                ->orWhere('name', 'like', $like)
+                ->orWhere('short_description', 'like', $like);
+
+            if ($matchingBrandIds !== []) {
+                $w->orWhereIn('brand_id', $matchingBrandIds);
+            }
         });
     }
 
@@ -330,7 +331,7 @@ class CatalogQueryService
         $query = $this->baseActiveProductQuery();
 
         if ($state['descendantIds'] !== null) {
-            $query->whereIn('products.category_id', $state['descendantIds']);
+            $query->whereIn('category_id', $state['descendantIds']);
         }
 
         if ($state['q'] !== '') {
@@ -338,26 +339,34 @@ class CatalogQueryService
         }
 
         if ($excludeFacet !== 'brand' && $state['brandIds'] !== []) {
-            $query->whereIn('products.brand_id', $state['brandIds']);
+            $query->whereIn('brand_id', $state['brandIds']);
         }
 
         if ($state['onlyInStock']) {
-            $query->whereHas('inventoryBalance', function (Builder $inv): void {
-                $inv->where('on_hand', '>', 0)
-                    ->whereColumn('on_hand', '>', 'reserved');
-            });
+            $inStockProductIds = InventoryBalance::query()
+                ->where('on_hand', '>', 0)
+                ->whereRaw([
+                    '$expr' => [
+                        '$gt' => ['$on_hand', '$reserved'],
+                    ],
+                ])
+                ->pluck('product_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            $query->whereIn('id', $inStockProductIds);
         }
 
         if ($state['onlyRohs']) {
-            $query->where('products.rohs_compliant', true);
+            $query->where('rohs_compliant', true);
         }
 
         if ($state['onlyNew']) {
-            $query->where('products.is_new', true);
+            $query->where('is_new', true);
         }
 
         if ($state['packaging'] !== null) {
-            $query->where('products.packaging_type', $state['packaging']);
+            $query->where('packaging_type', $state['packaging']);
         }
 
         foreach ($state['selectedAttrs'] as $code => $values) {
@@ -409,38 +418,83 @@ class CatalogQueryService
 
     /**
      * @param  Collection<string, Attribute>  $attributesByCode
+     * @return array{0: string, 1: LengthAwarePaginator}
      */
-    private function applySort(Builder $query, string $rawSort, Collection $attributesByCode): string
-    {
+    private function applySortAndPaginate(
+        Builder $query,
+        string $rawSort,
+        Collection $attributesByCode,
+        int $pageSize
+    ): array {
+        $eagerLoads = [
+            'brand',
+            'category.parent',
+            'inventoryBalance',
+            'priceTiers',
+            'documents',
+            'attributeValues.attribute',
+        ];
+
         if ($rawSort === '' || $rawSort === 'newest') {
-            $query->orderByDesc('products.is_new')->orderByDesc('products.id');
+            $paginator = (clone $query)
+                ->orderByDesc('is_new')
+                ->orderByDesc('id')
+                ->with($eagerLoads)
+                ->paginate($pageSize)
+                ->withQueryString();
 
-            return 'newest';
-        }
-
-        if ($rawSort === 'price_asc' || $rawSort === 'price_desc') {
-            // Sort by the authoritative starting tier unit_price (for default qty = MOQ), falling back to base_price.
-            // Matches Product::resolveTierPricing(max(1, moq)) & catalog display price 100%.
-            $effectivePriceSub = ProductPriceTier::query()
-                ->select('unit_price')
-                ->whereColumn('product_price_tiers.product_id', 'products.id')
-                ->whereColumn('product_price_tiers.min_qty', '<=', 'products.moq')
-                ->orderByDesc('min_qty')
-                ->limit(1);
-
-            $dirSql = $rawSort === 'price_desc' ? 'DESC' : 'ASC';
-            $query->orderByRaw(
-                'COALESCE(('.$effectivePriceSub->toSql().'), products.base_price) '.$dirSql,
-                $effectivePriceSub->getBindings()
-            )->orderBy('products.id', 'asc');
-
-            return $rawSort;
+            return ['newest', $paginator];
         }
 
         if ($rawSort === 'mpn') {
-            $query->orderBy('products.mpn', 'asc')->orderBy('products.id', 'asc');
+            $paginator = (clone $query)
+                ->orderBy('mpn', 'asc')
+                ->orderBy('id', 'asc')
+                ->with($eagerLoads)
+                ->paginate($pageSize)
+                ->withQueryString();
 
-            return 'mpn';
+            return ['mpn', $paginator];
+        }
+
+        if ($rawSort === 'price_asc' || $rawSort === 'price_desc') {
+            $rows = (clone $query)->get(['id', 'moq', 'base_price']);
+            $productIds = $rows->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+
+            $tiersByProduct = $productIds !== []
+                ? ProductPriceTier::query()
+                    ->whereIn('product_id', $productIds)
+                    ->orderByDesc('min_qty')
+                    ->get(['product_id', 'min_qty', 'unit_price'])
+                    ->groupBy('product_id')
+                : collect();
+
+            $effectivePrices = [];
+            foreach ($rows as $row) {
+                $pid = (int) $row->id;
+                $moq = max(1, (int) ($row->moq ?? 1));
+                $price = (float) $row->base_price;
+
+                foreach ($tiersByProduct->get($pid, collect()) as $tier) {
+                    if ((int) $tier->min_qty <= $moq) {
+                        $price = (float) $tier->unit_price;
+                        break;
+                    }
+                }
+                $effectivePrices[$pid] = $price;
+            }
+
+            $desc = $rawSort === 'price_desc';
+            usort($productIds, static function (int $a, int $b) use ($effectivePrices, $desc): int {
+                $cmp = $effectivePrices[$a] <=> $effectivePrices[$b];
+                if ($cmp !== 0) {
+                    return $desc ? -$cmp : $cmp;
+                }
+
+                return $a <=> $b;
+            });
+
+            return [$rawSort, $this->paginateOrderedIds($productIds, $pageSize, $eagerLoads)];
         }
 
         // Dynamic sortable numeric attribute: `{code}`, `{code}_asc`, `{code}_desc`
@@ -462,34 +516,94 @@ class CatalogQueryService
             && in_array($sortAttr->data_type, ['numeric', 'range'], true)
         ) {
             $attributeId = (int) $sortAttr->id;
+            $productIds = (clone $query)->pluck('id')->map(static fn ($id): int => (int) $id)->all();
 
-            $valueSubquery = ProductAttributeValue::query()
-                ->select('value_numeric')
-                ->whereColumn('product_attribute_values.product_id', 'products.id')
-                ->where('attribute_id', $attributeId)
-                ->limit(1);
+            $numericByProduct = [];
+            if ($productIds !== []) {
+                $attrRows = ProductAttributeValue::query()
+                    ->where('attribute_id', $attributeId)
+                    ->whereIn('product_id', $productIds)
+                    ->whereNotNull('value_numeric')
+                    ->get(['product_id', 'value_numeric']);
 
-            $existsSubquery = ProductAttributeValue::query()
-                ->selectRaw('1')
-                ->whereColumn('product_attribute_values.product_id', 'products.id')
-                ->where('attribute_id', $attributeId)
-                ->whereNotNull('value_numeric')
-                ->limit(1);
+                foreach ($attrRows as $attrRow) {
+                    $pid = (int) $attrRow->product_id;
+                    if (! array_key_exists($pid, $numericByProduct)) {
+                        $numericByProduct[$pid] = (float) $attrRow->value_numeric;
+                    }
+                }
+            }
 
-            $query->orderByRaw(
-                'CASE WHEN EXISTS ('.$existsSubquery->toSql().') THEN 0 ELSE 1 END ASC',
-                $existsSubquery->getBindings()
-            )
-                ->orderBy($valueSubquery, $direction)
-                ->orderBy('products.id', 'asc');
+            $desc = $direction === 'desc';
+            usort($productIds, static function (int $a, int $b) use ($numericByProduct, $desc): int {
+                $hasA = array_key_exists($a, $numericByProduct);
+                $hasB = array_key_exists($b, $numericByProduct);
 
-            return $rawSort;
+                if ($hasA !== $hasB) {
+                    return $hasA ? -1 : 1;
+                }
+
+                if ($hasA) {
+                    $cmp = $numericByProduct[$a] <=> $numericByProduct[$b];
+                    if ($cmp !== 0) {
+                        return $desc ? -$cmp : $cmp;
+                    }
+                }
+
+                return $a <=> $b;
+            });
+
+            return [$rawSort, $this->paginateOrderedIds($productIds, $pageSize, $eagerLoads)];
         }
 
         // Fallback safely for any unrecognized sort token
-        $query->orderByDesc('products.is_new')->orderByDesc('products.id');
+        $paginator = (clone $query)
+            ->orderByDesc('is_new')
+            ->orderByDesc('id')
+            ->with($eagerLoads)
+            ->paginate($pageSize)
+            ->withQueryString();
 
-        return 'newest';
+        return ['newest', $paginator];
+    }
+
+    /**
+     * @param  list<int>  $orderedIds
+     * @param  list<string>  $eagerLoads
+     */
+    private function paginateOrderedIds(array $orderedIds, int $pageSize, array $eagerLoads): LengthAwarePaginator
+    {
+        $total = count($orderedIds);
+        $currentPage = max(1, (int) Paginator::resolveCurrentPage('page'));
+        $pageIds = array_slice($orderedIds, ($currentPage - 1) * $pageSize, $pageSize);
+
+        $items = collect();
+        if ($pageIds !== []) {
+            $loaded = Product::query()
+                ->whereIn('id', $pageIds)
+                ->with($eagerLoads)
+                ->get()
+                ->keyBy('id');
+
+            foreach ($pageIds as $pid) {
+                if ($loaded->has($pid)) {
+                    $items->push($loaded->get($pid));
+                }
+            }
+        }
+
+        $paginator = new ConcreteLengthAwarePaginator(
+            $items,
+            $total,
+            $pageSize,
+            $currentPage,
+            [
+                'path' => Paginator::resolveCurrentPath(),
+                'pageName' => 'page',
+            ]
+        );
+
+        return $paginator->withQueryString();
     }
 
     /**
@@ -506,15 +620,21 @@ class CatalogQueryService
         Collection $attributesByCode
     ): array {
         if ($descendantIds !== null && $descendantIds !== []) {
-            $orderedIds = DB::table('category_attributes')
+            $catAttrRows = CategoryAttribute::query()
                 ->whereIn('category_id', $descendantIds)
                 ->where('is_filterable', true)
-                ->select('attribute_id', DB::raw('MIN(display_order) as min_order'))
-                ->groupBy('attribute_id')
-                ->orderBy('min_order')
-                ->pluck('attribute_id')
-                ->map(static fn ($id): int => (int) $id)
-                ->all();
+                ->get(['attribute_id', 'display_order']);
+
+            $minOrderByAttr = [];
+            foreach ($catAttrRows as $row) {
+                $aid = (int) $row->attribute_id;
+                $ord = (int) $row->display_order;
+                if (! isset($minOrderByAttr[$aid]) || $ord < $minOrderByAttr[$aid]) {
+                    $minOrderByAttr[$aid] = $ord;
+                }
+            }
+            asort($minOrderByAttr);
+            $orderedIds = array_keys($minOrderByAttr);
 
             $attributesById = $attributesByCode->keyBy('id');
             $candidateAttributes = [];
@@ -551,50 +671,75 @@ class CatalogQueryService
 
         // 1. Batch-count all unselected multi-select attributes in ONE query against full filtered scope
         if ($unselectedMultiIds !== []) {
-            $fullProductIdsSubquery = $this->buildFilteredQuery($filterState, $attributesByCode)->select('products.id');
+            $fullProductIds = $this->buildFilteredQuery($filterState, $attributesByCode)
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
 
-            $rows = ProductAttributeValue::query()
-                ->whereIn('attribute_id', $unselectedMultiIds)
-                ->whereIn('product_id', $fullProductIdsSubquery)
-                ->select('attribute_id', 'value_text', DB::raw('COUNT(DISTINCT product_id) as aggregate'))
-                ->groupBy('attribute_id', 'value_text')
-                ->orderByDesc('aggregate')
-                ->orderBy('value_text')
-                ->get();
+            if ($fullProductIds !== []) {
+                $rows = ProductAttributeValue::query()
+                    ->whereIn('attribute_id', $unselectedMultiIds)
+                    ->whereIn('product_id', $fullProductIds)
+                    ->get(['attribute_id', 'value_text', 'product_id']);
 
-            foreach ($rows as $row) {
-                $optionsByAttrId[(int) $row->attribute_id][] = [
-                    'value' => (string) $row->value_text,
-                    'label' => (string) $row->value_text,
-                    'count' => (int) $row->aggregate,
-                ];
+                $distinctByAttrAndVal = [];
+                foreach ($rows as $row) {
+                    $aid = (int) $row->attribute_id;
+                    $val = (string) $row->value_text;
+                    $distinctByAttrAndVal[$aid][$val][(int) $row->product_id] = true;
+                }
+
+                foreach ($distinctByAttrAndVal as $aid => $valMap) {
+                    $opts = [];
+                    foreach ($valMap as $val => $pids) {
+                        $opts[] = [
+                            'value' => $val,
+                            'label' => $val,
+                            'count' => count($pids),
+                        ];
+                    }
+                    usort($opts, static fn (array $a, array $b): int => ($b['count'] <=> $a['count']) ?: strcmp($a['value'], $b['value']));
+                    $optionsByAttrId[$aid] = $opts;
+                }
             }
         }
 
         // 2. For each actively filtered multi-select attribute, apply ALL other filters EXCEPT itself (disjunctive count)
         foreach ($selectedMultiAttrs as $attr) {
-            $disjunctiveSubquery = $this->buildFilteredQuery(
+            $disjunctiveProductIds = $this->buildFilteredQuery(
                 $filterState,
                 $attributesByCode,
                 excludeFacet: 'attr:'.$attr->code
-            )->select('products.id');
+            )
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            if ($disjunctiveProductIds === []) {
+                continue;
+            }
 
             $rows = ProductAttributeValue::query()
                 ->where('attribute_id', (int) $attr->id)
-                ->whereIn('product_id', $disjunctiveSubquery)
-                ->select('value_text', DB::raw('COUNT(DISTINCT product_id) as aggregate'))
-                ->groupBy('value_text')
-                ->orderByDesc('aggregate')
-                ->orderBy('value_text')
-                ->get();
+                ->whereIn('product_id', $disjunctiveProductIds)
+                ->get(['value_text', 'product_id']);
 
+            $distinctByVal = [];
             foreach ($rows as $row) {
-                $optionsByAttrId[(int) $attr->id][] = [
-                    'value' => (string) $row->value_text,
-                    'label' => (string) $row->value_text,
-                    'count' => (int) $row->aggregate,
+                $val = (string) $row->value_text;
+                $distinctByVal[$val][(int) $row->product_id] = true;
+            }
+
+            $opts = [];
+            foreach ($distinctByVal as $val => $pids) {
+                $opts[] = [
+                    'value' => $val,
+                    'label' => $val,
+                    'count' => count($pids),
                 ];
             }
+            usort($opts, static fn (array $a, array $b): int => ($b['count'] <=> $a['count']) ?: strcmp($a['value'], $b['value']));
+            $optionsByAttrId[(int) $attr->id] = $opts;
         }
 
         $filters = [];

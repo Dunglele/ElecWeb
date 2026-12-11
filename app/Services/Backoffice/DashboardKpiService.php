@@ -54,14 +54,22 @@ class DashboardKpiService
             ->count();
 
         $lowStockQuery = InventoryBalance::query()
-            ->whereRaw('(on_hand - reserved) <= low_stock_threshold')
+            ->whereRaw([
+                '$expr' => [
+                    '$lte' => [
+                        ['$subtract' => ['$on_hand', '$reserved']],
+                        '$low_stock_threshold',
+                    ],
+                ],
+            ])
             ->with('product:id,mpn,elecweb_sku,name');
 
         $lowStockCount = (clone $lowStockQuery)->count();
         $lowStockItems = $lowStockQuery
-            ->orderByRaw('(on_hand - reserved) ASC')
-            ->limit(10)
-            ->get();
+            ->get()
+            ->sortBy(static fn (InventoryBalance $item): int => (int) $item->on_hand - (int) $item->reserved)
+            ->take(10)
+            ->values();
 
         $openRfqs = Rfq::query()
             ->whereIn('status', [RfqStatus::Submitted->value, RfqStatus::UnderReview->value])

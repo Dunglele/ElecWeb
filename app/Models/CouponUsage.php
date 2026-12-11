@@ -2,10 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class CouponUsage extends Model
+class CouponUsage extends BaseMongoModel
 {
     public $timestamps = false;
 

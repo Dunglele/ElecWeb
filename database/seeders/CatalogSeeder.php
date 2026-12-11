@@ -256,7 +256,7 @@ class CatalogSeeder extends Seeder
                     'display_order' => $order + 1,
                 ];
             }
-            $categories[$catSlug]->attributes()->sync($syncData);
+            $categories[$catSlug]->syncCategoryAttributes($syncData);
         }
 
         return $attrMap;

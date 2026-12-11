@@ -35,7 +35,14 @@ class AdminInventoryController extends Controller
                             ->orWhere('name', 'like', "%{$q}%"));
                 });
             })
-            ->when($lowOnly, fn ($query) => $query->whereRaw('(on_hand - reserved) <= low_stock_threshold'))
+            ->when($lowOnly, fn ($query) => $query->whereRaw([
+                '$expr' => [
+                    '$lte' => [
+                        ['$subtract' => ['$on_hand', '$reserved']],
+                        '$low_stock_threshold',
+                    ],
+                ],
+            ]))
             ->orderBy('bin_location')
             ->orderBy('product_id')
             ->paginate(25)

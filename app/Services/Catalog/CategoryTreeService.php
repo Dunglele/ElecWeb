@@ -2,10 +2,10 @@
 
 namespace App\Services\Catalog;
 
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class CategoryTreeService
@@ -47,15 +47,38 @@ class CategoryTreeService
             $childrenByParent[$parentKey][] = (int) $cat->id;
         }
 
-        $directCounts = Product::query()
+        $activeBrandIds = Brand::query()
             ->where('is_active', true)
-            ->where('lifecycle_status', '!=', 'draft')
-            ->whereHas('brand', static fn ($b) => $b->where('brands.is_active', true))
-            ->select('category_id', DB::raw('COUNT(*) as aggregate'))
-            ->groupBy('category_id')
-            ->pluck('aggregate', 'category_id')
-            ->map(static fn ($count): int => (int) $count)
+            ->pluck('id')
+            ->map(static fn ($id): int => (int) $id)
             ->all();
+
+        $directCounts = [];
+        if ($activeBrandIds !== []) {
+            $cursor = Product::raw(static fn ($collection) => $collection->aggregate([
+                [
+                    '$match' => [
+                        'deleted_at' => null,
+                        'is_active' => true,
+                        'lifecycle_status' => ['$ne' => 'draft'],
+                        'brand_id' => ['$in' => $activeBrandIds],
+                    ],
+                ],
+                [
+                    '$group' => [
+                        '_id' => '$category_id',
+                        'aggregate' => ['$sum' => 1],
+                    ],
+                ],
+            ]));
+
+            foreach ($cursor as $row) {
+                $catId = (int) ($row['_id'] ?? 0);
+                if ($catId > 0) {
+                    $directCounts[$catId] = (int) ($row['aggregate'] ?? 0);
+                }
+            }
+        }
 
         $totals = [];
         foreach ($categories as $cat) {
