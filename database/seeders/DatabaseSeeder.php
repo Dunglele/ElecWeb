@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             CatalogSeeder::class,
             CatalogMetaSeeder::class,
             VnAdminUnitSeeder::class,
+            DemoActivitySeeder::class,
         ]);
     }
 }

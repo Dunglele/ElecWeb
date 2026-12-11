@@ -27,7 +27,7 @@ class SystemController extends Controller
     public function roles(): View
     {
         $roles = Role::query()
-            ->with(['permissions:id,name,module,action'])
+            ->with(['permissions:id,name,module,action,role_ids'])
             ->withCount(['permissions', 'users'])
             ->orderBy('id')
             ->get()
@@ -40,9 +40,9 @@ class SystemController extends Controller
 
         $staffUsers = User::query()
             ->whereHas('roles')
-            ->with('roles:id,name,display_name')
+            ->with('roles:id,name,display_name,user_ids')
             ->orderBy('id')
-            ->get(['id', 'name', 'email', 'is_active', 'last_login_at']);
+            ->get(['id', 'name', 'email', 'is_active', 'last_login_at', 'role_ids']);
 
         return view('admin.system.index', [
             'activeTab' => 'roles',

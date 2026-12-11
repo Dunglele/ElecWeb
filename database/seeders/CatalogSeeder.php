@@ -20,6 +20,41 @@ use Illuminate\Database\Seeder;
 
 class CatalogSeeder extends Seeder
 {
+    /**
+     * Authoritative Cloudinary transparent PNG product images (background-removed, synced via `products:sync-cloudinary`).
+     *
+     * @var array<string, string>
+     */
+    private const PRODUCT_CLOUDINARY_IMAGES = [
+        'EW-MCU-STM32F407VGT6' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990584/elecweb-huit/products/stm32f407vgt6-d797d555.png',
+        'EW-MCU-STM32F103C8T6' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990589/elecweb-huit/products/stm32f103c8t6-5a82a148.png',
+        'EW-IC-LM2596S-5.0' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990592/elecweb-huit/products/lm2596s-50nopb-6d3441d5.png',
+        'EW-MOS-IRLZ44NPBF' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990597/elecweb-huit/products/irlz44npbf-91612d1b.png',
+        'EW-RES-CRCW060310K0FKEA' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990602/elecweb-huit/products/crcw060310k0fkea-813ddf15.png',
+        'EW-RES-CRCW08051K00FKEA' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990610/elecweb-huit/products/crcw08051k00fkea-cea6cbe5.png',
+        'EW-CAP-GRM188R71H104KA93D' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990615/elecweb-huit/products/grm188r71h104ka93d-7b8c6947.png',
+        'EW-CAP-GRM21BR61E106KA73L' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990620/elecweb-huit/products/grm21br61e106ka73l-7b8c6947.png',
+        'EW-SNS-TMP117AIDRVR' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990625/elecweb-huit/products/tmp117aidrvr-694935e9.png',
+        'EW-SNS-INA219AIDCNR' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990627/elecweb-huit/products/ina219aidcnr-f842bf66.png',
+        'EW-SNS-VL53L0XCXV0DH' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990629/elecweb-huit/products/vl53l0xcxv0dh1-54f9dc78.png',
+        'EW-CON-282836-2' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990631/elecweb-huit/products/282836-2-bdc1d6d0.png',
+        'EW-CON-2305018-2' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990635/elecweb-huit/products/2305018-2-7a467ab7.png',
+        'EW-CON-5-146280-4' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990636/elecweb-huit/products/5-146280-4-02ab20b1.png',
+        'EW-RLY-G5LE-14-DC5' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990640/elecweb-huit/products/g5le-14-dc5-68656403.png',
+        'EW-RLY-G3MB-202P-DC5' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990643/elecweb-huit/products/g3mb-202p-dc5-47a8b76f.png',
+        'EW-SWT-B3F-1000' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990645/elecweb-huit/products/b3f-1000-abf48782.png',
+        'EW-PWR-LRS-150-24' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990650/elecweb-huit/products/lrs-150-24-bea653ef.png',
+        'EW-PWR-HDR-60-24' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990654/elecweb-huit/products/hdr-60-24-7793a9ce.png',
+        'EW-PWR-DDR-30G-5' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990658/elecweb-huit/products/ddr-30g-5-d8c31aba.png',
+        'EW-KIT-NUCLEO-F446RE' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990666/elecweb-huit/products/nucleo-f446re-88e8bc02.png',
+        'EW-KIT-ESP32-S3-DEVKITC-1' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990671/elecweb-huit/products/esp32-s3-devkitc-1-n8r8-8b4331ad.png',
+        'EW-IOT-ESP32-WROOM-32E' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990675/elecweb-huit/products/esp32-wroom-32e-n4-1df930e9.png',
+        'EW-IOT-ESP32-C6-WROOM-1' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990678/elecweb-huit/products/esp32-c6-wroom-1-n4-2fdc5d70.png',
+        'EW-TLS-STLINK-V3MINIE' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990680/elecweb-huit/products/stlink-v3minie-26b6d7ac.png',
+        'EW-TLS-ESD-MAT-6040' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990685/elecweb-huit/products/ew-esd-mat-6040-e6c18735.png',
+        'EW-TLS-USB2ANY' => 'https://res.cloudinary.com/dezmwbvms/image/upload/v1796990687/elecweb-huit/products/usb2any-710af419.png',
+    ];
+
     public function run(): void
     {
         $categories = $this->seedCategories();
@@ -790,6 +825,7 @@ class CatalogSeeder extends Seeder
                     'base_price' => $basePrice,
                     'currency' => 'VND',
                     'lead_time_days' => 2,
+                    'image_path' => self::PRODUCT_CLOUDINARY_IMAGES[$item['sku']] ?? null,
                     'is_new' => $item['new'],
                     'is_featured' => $item['feat'],
                     'is_active' => true,

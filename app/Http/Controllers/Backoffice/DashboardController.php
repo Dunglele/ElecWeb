@@ -20,6 +20,7 @@ class DashboardController extends Controller
             'kpis' => $data['kpis'],
             'recentOrders' => $data['recentOrders'],
             'lowStockItems' => $data['lowStockItems'],
+            'charts' => $data['charts'],
         ]);
     }
 }
