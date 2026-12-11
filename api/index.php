@@ -55,4 +55,13 @@ foreach ($defaults as $key => $value) {
     }
 }
 
+// Normalize front-controller server variables so Symfony/Laravel does not treat
+// `/api` (the Vercel function folder) as the app baseUrl and strip `/api` from
+// routes like `/api/chatbot/message` or `/api/search/suggest`.
+$publicPath = realpath(__DIR__.'/../public') ?: (__DIR__.'/../public');
+$_SERVER['SCRIPT_NAME'] = '/index.php';
+$_SERVER['PHP_SELF'] = '/index.php';
+$_SERVER['SCRIPT_FILENAME'] = $publicPath.'/index.php';
+$_SERVER['DOCUMENT_ROOT'] = $publicPath;
+
 require __DIR__.'/../public/index.php';
